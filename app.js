@@ -175,7 +175,6 @@ function viewMatch(id) {
 
     ${m.videos?.length ? `<h2>Video</h2><div class="links">${m.videos.map(v => `<a href="${esc(/^https?:\/\//.test(v.url) ? v.url : '#')}" target="_blank" rel="noopener">${esc(v.title || v.url)}</a>`).join('')}</div>` : ''}
     ${m.notes ? `<h2>Notes</h2><p>${esc(m.notes)}</p>` : ''}
-    ${m.source?.name === 'API-Football' ? '<p class="muted small" style="margin-top:32px">Match data and line-ups: API-Football.</p>' : ''}
     ${m.source?.url ? `<p class="muted small" style="margin-top:32px">Match data and line-ups: <a href="${esc(/^https:\/\/www\.fotmob\.com\//.test(m.source.url) ? m.source.url : '#')}" target="_blank" rel="noopener">FotMob</a>.</p>` : ''}
   `;
   flash = null;
@@ -317,10 +316,6 @@ function viewAdmin() {
     <h2>Teams</h2>
     <div class="adminlist">${data.teams.map(t => `<div><span>${dot(t)} ${esc(t.name)} <span class="muted small">${teamMatches(t.id).length} matches${t.summary ? ', summary written' : ''}</span></span>
       <button class="ghost" data-team="${esc(t.id)}" type="button">Edit team</button></div>`).join('')}</div>
-    <h2>Match data</h2>
-    <p class="muted">Key for searching matches by team (API-Football, free plan: 100 requests a day, about 3 per match). It stays in this browser.</p>
-    <form id="aff" class="actions"><input name="key" type="password" value="${esc(afKey())}" placeholder="API-Football key" autocomplete="off" style="flex:1;min-width:220px"><button type="submit">Save key</button></form>
-    <p class="muted small">${afKey() ? 'Key saved.' : 'No key yet. Get one free at dashboard.api-football.com.'}</p>
     <h2>Publishing</h2>
     <p class="muted">Changes are saved straight to the GitHub repository that hosts the site. Use a fine-grained token with access to this one repository only and the permission Contents: read and write. The token stays in this browser.</p>
     <form id="ghf" class="grid">
@@ -343,11 +338,6 @@ function viewAdmin() {
     data.matches = data.matches.filter(m => m.id !== b.dataset.del);
     await persist('Delete match ' + b.dataset.del); viewAdmin();
   }));
-  app.querySelector('#aff').addEventListener('submit', e => {
-    e.preventDefault();
-    store.set(AF_KEY, { key: new FormData(e.target).get('key').trim() });
-    flash = ['ok', 'API-Football key saved. Use + Add match to search for a match.']; viewAdmin();
-  });
   app.querySelector('#ghf').addEventListener('submit', e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
@@ -390,10 +380,10 @@ function viewForm() {
   app.innerHTML = `
     <div class="crumbs"><a href="#admin" id="back">Admin</a> / ${isNew ? 'Add match' : 'Edit match'}</div>
     <h1>${isNew ? 'Add match' : 'Edit match'}</h1>
-    ${imported || !isNew ? '' : findBox()}
+    ${imported || !isNew ? '' : `<p class="msg">Open the match on FotMob and press the <b>Send to Renuki</b> bookmark: everything but your own notes is filled in for you. <a href="#import">Set it up</a></p>`}
     <datalist id="teamlist">${data.teams.map(t => `<option value="${esc(t.name)}">`).join('')}</datalist>
     <form class="form" id="mf">
-      <details class="srcbox" ${imported || (isNew && afKey()) ? '' : 'open'}>
+      <details class="srcbox" ${imported ? '' : 'open'}>
         <summary>${imported ? `<b>From ${esc(srcName)}:</b> ${dataLine} <span class="muted">(open to check or correct)</span>` : '<b>Match data</b> <span class="muted">(fill in by hand)</span>'}</summary>
         <div class="form" style="margin-top:16px">
       <fieldset><legend>Match</legend><div class="grid">
@@ -427,7 +417,6 @@ function viewForm() {
       <p id="ferr" class="msg err" hidden></p>
       <div class="actions"><button type="submit">Save match</button><button class="ghost" type="button" id="cancel">Cancel</button></div>
     </form>`;
-  if (!imported && isNew) bindFind(viewForm);
   app.querySelector('#mf').addEventListener('invalid', e => { const d = e.target.closest('details'); if (d) d.open = true }, true);
   const back = () => { editing = null; location.hash === '#admin' ? viewAdmin() : (location.hash = 'admin') };
   app.querySelector('#cancel').addEventListener('click', back);
@@ -650,102 +639,6 @@ function draftPreview(dr, onCancel) {
   });
 }
 
-// ---------- API-Football search ----------
-const AF_KEY = 'rbv-apifootball-v1';
-const afKey = () => (store.get(AF_KEY) || {}).key || '';
-async function af(path) {
-  const r = await fetch('https://v3.football.api-sports.io/' + path, { headers: { 'x-apisports-key': afKey() } });
-  const j = await r.json().catch(() => ({}));
-  const errs = j.errors && (Array.isArray(j.errors) ? j.errors : Object.values(j.errors));
-  if (!r.ok || (errs && errs.length)) throw new Error((errs && errs.join(' ')) || `API-Football error (${r.status})`);
-  return j.response || [];
-}
-function brusselsParts(ts) {
-  const pt = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ts)).map(p => [p.type, p.value]));
-  return { date: `${pt.year}-${pt.month}-${pt.day}`, time: `${pt.hour}:${pt.minute}` };
-}
-function fromApiFootball(fx) {
-  const f = fx.fixture || {}, lg = fx.league || {}, tm = fx.teams || {};
-  const when = brusselsParts((f.timestamp ? f.timestamp * 1000 : f.date));
-  const st = {};
-  (fx.statistics || []).forEach((s, i) => (s.statistics || []).forEach(x => { (st[x.type] = st[x.type] || [null, null])[s.team?.id === tm.away?.id ? 1 : 0] = x.value }));
-  const stats = {};
-  const set = (k, type) => { const v = st[type]; if (v) { const r = [fmNum(v[0]), fmNum(v[1])]; if (r[0] != null || r[1] != null) stats[k] = r } };
-  set('possession', 'Ball Possession'); set('xg', 'expected_goals'); set('shots', 'Total Shots'); set('shotsOnTarget', 'Shots on Goal');
-  set('passes', 'Total passes'); set('passAccuracy', 'Passes %'); set('corners', 'Corner Kicks'); set('fouls', 'Fouls');
-  set('yellow', 'Yellow Cards'); set('red', 'Red Cards'); set('offsides', 'Offsides');
-  const side = k => {
-    const t = tm[k] || {}, lu = (fx.lineups || []).find(l => l.team?.id === t.id) || {};
-    const xi = (lu.startXI || []).map(p => p.player || {});
-    const s = {
-      fm: { id: t.id, name: t.name, color: lu.team?.colors?.player?.primary ? '#' + lu.team.colors.player.primary : '', key: 'apifId' },
-      score: fx.goals?.[k] ?? '', ht: fx.score?.halftime?.[k] ?? '',
-      formation: lu.formation || '', inPossession: '', outOfPossession: '',
-      lineup: xi.map(p => String(p.name || '').replace(/^[A-Z]\.\s*/, '')), shirts: xi.map(p => String(p.number ?? '')), shapeNote: '', summary: ''
-    };
-    if (xi.length && xi.every(p => /^\d+:\d+$/.test(p.grid || ''))) {
-      const g = xi.map(p => p.grid.split(':').map(Number)), rows = Math.max(...g.map(x => x[0]));
-      s.positions = g.map(([r, c]) => {
-        const n = g.filter(x => x[0] === r).length;
-        return [0.1 + (r - 1) * (0.77 / Math.max(rows - 1, 1)), c / (n + 1)];
-      });
-    }
-    return s;
-  };
-  const season = lg.season ? `${lg.season}/${String(lg.season + 1).slice(2)}` : '';
-  const rd = String(lg.round || '').match(/Regular Season - (\d+)/);
-  return {
-    date: when.date, kickoff: when.time, season,
-    competition: lg.name || '', round: rd ? 'Matchday ' + rd[1] : (lg.round || ''),
-    stadium: f.venue?.name || '', city: f.venue?.city || '', attendance: '', referee: String(f.referee || '').replace(/,.*$/, ''),
-    perspective: 'Post-match', home: side('home'), away: side('away'),
-    stats, findings: [], videos: [], notes: '',
-    source: { name: 'API-Football', id: String(f.id || ''), url: '' },
-    _finished: ['FT', 'AET', 'PEN'].includes(f.status?.short), _predicted: !(fx.lineups || []).length
-  };
-}
-
-let afState = { q: '', teams: null, team: null, fixtures: null, err: '', busy: '' };
-function findBox() {
-  if (!afKey()) return `<div class="msg">Search for a match by team: add your free API-Football key in <a href="#admin">Admin</a>, under Match data.
-    Or open the match on FotMob and press the <b>Send to Renuki</b> bookmark (<a href="#import">set it up</a>).</div>`;
-  const s = afState;
-  return `<p class="msg">Open the match on FotMob and press the <b>Send to Renuki</b> bookmark (<a href="#import">set it up</a>), or search below.</p><fieldset><legend>Find the match (API-Football)</legend>
-    <form id="afq" class="actions"><input name="q" placeholder="Team, e.g. Mechelen" value="${esc(s.q)}" style="flex:1;min-width:200px" autocomplete="off"><button type="submit">Search</button></form>
-    ${s.busy ? `<p class="muted">${esc(s.busy)}</p>` : ''}
-    ${s.err ? `<p class="msg err">${esc(s.err)}</p>` : ''}
-    ${s.teams && !s.team ? (s.teams.length ? `<div class="adminlist" style="margin:12px 0 0">${s.teams.map(t => `<div><span>${esc(t.team.name)} <span class="muted small">${esc(t.team.country || '')}</span></span><button class="ghost" type="button" data-aft="${esc(t.team.id)}">Show matches</button></div>`).join('')}</div>` : '<p class="muted">No team found.</p>') : ''}
-    ${s.team && s.fixtures ? `<p style="margin:14px 0 6px"><b>${esc(s.team.name)}</b> · <a href="#" id="afback">another team</a></p>
-      <div class="adminlist">${s.fixtures.map(fx => { const w = brusselsParts(fx.fixture.timestamp * 1000); const done = ['FT', 'AET', 'PEN'].includes(fx.fixture.status.short);
-        return `<div><span>${esc(fmtDate(w.date))} · ${esc(fx.teams.home.name)} ${done ? esc(fx.goals.home) + '–' + esc(fx.goals.away) : 'v'} ${esc(fx.teams.away.name)} <span class="muted small">${esc(fx.league.name)}</span></span><button class="ghost" type="button" data-afx="${esc(fx.fixture.id)}">Choose</button></div>` }).join('') || '<p class="muted">No matches found.</p>'}</div>` : ''}
-  </fieldset>`;
-}
-function bindFind(rerender) {
-  const run = async (busy, fn) => { afState.busy = busy; afState.err = ''; rerender(); let done = false; try { done = await fn() } catch (e) { afState.err = e.message } afState.busy = ''; if (!done) rerender() };
-  app.querySelector('#afq')?.addEventListener('submit', e => {
-    e.preventDefault();
-    const q = new FormData(e.target).get('q').trim();
-    if (q.length < 3) { afState.err = 'Type at least 3 letters.'; return rerender() }
-    afState = { q, teams: null, team: null, fixtures: null, err: '', busy: '' };
-    run('Searching…', async () => { afState.teams = (await af('teams?search=' + encodeURIComponent(q))).slice(0, 8) });
-  });
-  app.querySelectorAll('[data-aft]').forEach(b => b.addEventListener('click', () => {
-    const t = afState.teams.find(x => String(x.team.id) === b.dataset.aft).team;
-    run('Loading matches…', async () => {
-      const [last, next] = await Promise.all([af(`fixtures?team=${t.id}&last=10`), af(`fixtures?team=${t.id}&next=3`).catch(() => [])]);
-      afState.team = t; afState.fixtures = [...next.reverse(), ...last];
-    });
-  }));
-  app.querySelector('#afback')?.addEventListener('click', e => { e.preventDefault(); afState.team = null; afState.fixtures = null; rerender() });
-  app.querySelectorAll('[data-afx]').forEach(b => b.addEventListener('click', () => run('Loading the match…', async () => {
-    const fx = (await af('fixtures?id=' + b.dataset.afx))[0];
-    if (!fx) throw new Error('Match not found.');
-    afState.busy = '';
-    draftPreview(fromApiFootball(fx), () => { editing = { kind: 'match', m: null }; viewForm() });
-    return true;
-  })));
-}
-
 function teamForm(t) {
   app.innerHTML = `
     <div class="crumbs"><a href="#admin" id="back">Admin</a> / Edit team</div>
@@ -773,5 +666,6 @@ function teamForm(t) {
   });
 }
 
+store.del('rbv-apifootball-v1');
 load();
 }
