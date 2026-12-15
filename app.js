@@ -75,7 +75,7 @@ function viewHome() {
   document.title = data.site.name;
   app.innerHTML = `
     <h1>Analysed matches</h1>
-    <p class="muted">${esc(data.site.tagline || '')}</p>
+    <p class="lede">${esc(data.site.tagline || '')}</p>
     <div class="filters">
       <select id="f-team" aria-label="Team"><option value="">All teams</option>${teams.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select>
       <select id="f-comp" aria-label="Competition"><option value="">All competitions</option>${comps.map(c => `<option>${esc(c)}</option>`).join('')}</select>
@@ -102,7 +102,7 @@ function rowHtml(m) {
     <span class="t r">${esc(h.name)} ${dot(h)}</span>
     <span class="sc">${esc(m.home.score)} – ${esc(m.away.score)}</span>
     <span class="t">${dot(a)} ${esc(a.name)}</span>
-    <span class="tag">${esc([m.competition, m.round].filter(Boolean).join(' · '))}<br>${esc(m.perspective || '')}</span>
+    <span class="tag">${esc([m.competition, m.round].filter(Boolean).join(', '))}${m.perspective ? `<br>${esc(m.perspective)}` : ''}</span>
   </a>`;
 }
 
@@ -124,7 +124,7 @@ function viewMatch(id) {
   document.title = `${h.name} ${m.home.score}–${m.away.score} ${a.name} · ${data.site.name}`;
   const facts = [
     ['Date', [fmtDate(m.date), m.kickoff].filter(Boolean).join(', ')],
-    ['Competition', [m.competition, m.round].filter(Boolean).join(' · ')],
+    ['Competition', [m.competition, m.round].filter(Boolean).join(', ')],
     ['Season', m.season], ['Stadium', [m.stadium, m.city].filter(Boolean).join(', ')],
     ['Attendance', m.attendance ? Number(m.attendance).toLocaleString('en-GB') : ''],
     ['Referee', m.referee], ['Analysis', m.perspective]
@@ -132,14 +132,16 @@ function viewMatch(id) {
   const stats = STATS.filter(([k]) => m.stats && m.stats[k] && (num(m.stats[k][0]) != null || num(m.stats[k][1]) != null));
   app.innerHTML = `
     ${flash ? `<p class="msg ${flash[0]}" style="margin-top:16px">${esc(flash[1])}</p>` : ''}
-    <div class="crumbs"><a href="#">Matches</a> / ${esc(h.name)} vs ${esc(a.name)}</div>
-    <div class="board">
-      <a class="team r" href="#team-${esc(h.id)}">${esc(h.name)} ${dot({ color: hc, color2: h.color2 })}</a>
-      <div><div class="score">${esc(m.home.score)} – ${esc(m.away.score)}</div>
-        ${m.home.ht != null && m.home.ht !== '' ? `<div class="ht">HT ${esc(m.home.ht)} – ${esc(m.away.ht)}</div>` : ''}</div>
-      <a class="team" href="#team-${esc(a.id)}">${dot({ color: ac, color2: a.color2 })} ${esc(a.name)}</a>
-    </div>
-    <div class="facts">${facts.map(f => `<div><span>${esc(f[0])}</span> <b>${esc(f[1])}</b></div>`).join('')}</div>
+    <div class="crumbs"><a href="#">Matches</a> / ${esc([m.competition, m.round].filter(Boolean).join(', ') || 'Match')}</div>
+    <h1 class="mtitle">
+      <a href="#team-${esc(h.id)}"><i class="sw" style="--c1:${esc(hc)}"></i>${esc(h.name)}</a>
+      <span class="res">${esc(m.home.score)}–${esc(m.away.score)}</span>
+      <a href="#team-${esc(a.id)}"><i class="sw" style="--c1:${esc(ac)}"></i>${esc(a.name)}</a>
+    </h1>
+    ${m.home.ht != null && m.home.ht !== '' ? `<p class="ht">Half time ${esc(m.home.ht)}–${esc(m.away.ht)}</p>` : ''}
+    <dl class="facts">${facts.map(f => `<div><dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>
+
+    ${m.findings?.length ? `<section class="kf"><h2>Key findings</h2><ol class="findings">${m.findings.map(f => `<li><span><mark>${esc(f)}</mark></span></li>`).join('')}</ol></section>` : ''}
 
     <h2>Shapes</h2>
     <div class="seg" id="seg">
@@ -150,12 +152,11 @@ function viewMatch(id) {
     <div class="pitchbox"><svg id="pitch" viewBox="0 0 105 68" role="img" aria-label="Team shapes on a pitch"></svg></div>
     <div class="shapes" id="shapes"></div>
 
-    ${m.findings?.length ? `<h2>Key findings</h2><ol class="findings">${m.findings.map(f => `<li><span>${esc(f)}</span></li>`).join('')}</ol>` : ''}
 
     <h2>Team summaries</h2>
     <div class="two">
       ${[[h, m.home, hc], [a, m.away, ac]].map(([t, s, c]) => `
-        <div class="card" style="--c1:${esc(c)}"><h3>${esc(t.name)}</h3>
+        <div class="card" style="--c1:${esc(c)}"><h3><i class="sw"></i>${esc(t.name)}</h3>
           <p>${esc(s.summary || 'No summary yet.')}</p>
           ${s.shapeNote ? `<p class="muted small">${esc(s.shapeNote)}</p>` : ''}
         </div>`).join('')}
@@ -210,16 +211,16 @@ function sidePlayers(side, view, isHome) {
   return out.map(p => isHome ? p : { ...p, x: 105 - p.x });
 }
 function pitchSvg(m, view, hc, ac) {
-  const L = 'fill="none" stroke="rgba(255,255,255,.7)" stroke-width=".35"';
+  const L = 'fill="none" stroke="var(--pitchline)" stroke-width=".3"';
   let s = `<rect x=".5" y=".5" width="104" height="67" ${L}/><line x1="52.5" y1=".5" x2="52.5" y2="67.5" ${L}/>
     <circle cx="52.5" cy="34" r="9.15" ${L}/><rect x=".5" y="13.85" width="16.5" height="40.3" ${L}/><rect x="88" y="13.85" width="16.5" height="40.3" ${L}/>
     <rect x=".5" y="24.85" width="5.5" height="18.3" ${L}/><rect x="99" y="24.85" width="5.5" height="18.3" ${L}/>`;
   const names = view === 'formation';
   [[m.home, true, hc], [m.away, false, ac]].forEach(([side, isHome, c]) => {
     for (const p of sidePlayers(side, view, isHome)) {
-      s += `<circle cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="1.9" fill="${esc(c)}" stroke="#fff" stroke-width=".4"/>`;
-      if (names && p.shirt) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 0.75).toFixed(2)}" text-anchor="middle" font-size="2" font-family="Barlow, sans-serif" font-weight="700" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width=".25" paint-order="stroke">${esc(p.shirt)}</text>`;
-      if (names && p.name) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 4.6).toFixed(2)}" text-anchor="middle" font-size="2.1" font-family="Barlow, sans-serif" font-weight="600" fill="#fff">${esc(p.name)}</text>`;
+      s += `<circle cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="1.9" fill="${esc(c)}" stroke="var(--paper)" stroke-width=".45"/>`;
+      if (names && p.shirt) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 0.75).toFixed(2)}" text-anchor="middle" font-size="2" font-family="Archivo, sans-serif" font-weight="700" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width=".25" paint-order="stroke">${esc(p.shirt)}</text>`;
+      if (names && p.name) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 4.6).toFixed(2)}" text-anchor="middle" font-size="2.1" font-family="Archivo, sans-serif" font-weight="600" fill="var(--ink)">${esc(p.name)}</text>`;
     }
   });
   return s;
@@ -249,7 +250,7 @@ function viewTeam(id) {
     : `<p class="pending">The team summary appears after ${min} analysed matches. So far: ${ms.length} of ${min}.</p>`;
   app.innerHTML = `
     <div class="crumbs"><a href="#teams">Teams</a> / ${esc(t.name)}</div>
-    <h1 style="display:flex;align-items:center;gap:12px">${dot(t)} ${esc(t.name)}</h1>
+    <h1 class="ttitle"><i class="sw" style="--c1:${esc(t.color)}"></i>${esc(t.name)}</h1>
     <div class="kpis">
       <div class="kpi"><div class="big">${ms.length}</div><div class="muted">Matches analysed</div></div>
       <div class="kpi"><div class="big">${w}-${d}-${l}</div><div class="muted">Won, drawn, lost</div></div>
@@ -311,7 +312,7 @@ function viewAdmin() {
     ${data.localDraft ? `<p class="msg">This browser has unpublished changes. <button class="ghost" id="discard" type="button">Discard them</button></p>` : ''}
     <div class="actions" style="margin:12px 0 24px"><button id="add" type="button">Add match</button><button class="ghost" id="copy" type="button">Copy data as JSON</button></div>
     <h2>Matches</h2>
-    <div class="adminlist">${data.matches.map(m => `<div><span>${esc(fmtDate(m.date))} · ${esc(team(m.home.team).name)} ${esc(m.home.score)}–${esc(m.away.score)} ${esc(team(m.away.team).name)}</span>
+    <div class="adminlist">${data.matches.map(m => `<div><span>${esc(fmtDate(m.date))}, ${esc(team(m.home.team).name)} ${esc(m.home.score)}–${esc(m.away.score)} ${esc(team(m.away.team).name)}</span>
       <span class="actions"><button class="ghost" data-edit="${esc(m.id)}" type="button">Edit</button><button class="ghost" data-del="${esc(m.id)}" type="button">Delete</button></span></div>`).join('') || '<p class="muted">No matches.</p>'}</div>
     <h2>Teams</h2>
     <div class="adminlist">${data.teams.map(t => `<div><span>${dot(t)} ${esc(t.name)} <span class="muted small">${teamMatches(t.id).length} matches${t.summary ? ', summary written' : ''}</span></span>
@@ -376,7 +377,7 @@ function viewForm() {
   };
   const imported = !!m.source;
   const srcName = m.source?.name || 'FotMob';
-  const dataLine = imported ? `${esc(tn(m.home.team))} ${esc(m.home.score)}–${esc(m.away.score)} ${esc(tn(m.away.team))} · ${esc(fmtDate(m.date))} · ${esc([m.competition, m.round].filter(Boolean).join(', '))} · stats and line-ups` : '';
+  const dataLine = imported ? `${esc(tn(m.home.team))} ${esc(m.home.score)}–${esc(m.away.score)} ${esc(tn(m.away.team))}, ${esc(fmtDate(m.date))}, ${esc([m.competition, m.round].filter(Boolean).join(', '))}. Stats and line-ups included.` : '';
   app.innerHTML = `
     <div class="crumbs"><a href="#admin" id="back">Admin</a> / ${isNew ? 'Add match' : 'Edit match'}</div>
     <h1>${isNew ? 'Add match' : 'Edit match'}</h1>
@@ -615,7 +616,7 @@ function draftPreview(dr, onCancel) {
       <div><div class="score">${esc(dr.home.score)} – ${esc(dr.away.score)}</div>${dr.home.ht !== '' ? `<div class="ht">HT ${esc(dr.home.ht)} – ${esc(dr.away.ht)}</div>` : ''}</div>
       <span class="team">${esc(an)}</span>
     </div>
-    <div class="facts">${[['Date', [fmtDate(dr.date), dr.kickoff].filter(Boolean).join(', ')], ['Competition', [dr.competition, dr.round].filter(Boolean).join(' · ')], ['Stadium', [dr.stadium, dr.city].filter(Boolean).join(', ')], ['Attendance', dr.attendance ? Number(dr.attendance).toLocaleString('en-GB') : ''], ['Line-ups', [dr.home.formation, dr.away.formation].filter(Boolean).join(' v ')], ['Statistics', Object.keys(dr.stats).length + ' figures']].filter(f => f[1]).map(f => `<div><span>${esc(f[0])}</span> <b>${esc(f[1])}</b></div>`).join('')}</div>
+    <dl class="facts">${[['Date', [fmtDate(dr.date), dr.kickoff].filter(Boolean).join(', ')], ['Competition', [dr.competition, dr.round].filter(Boolean).join(', ')], ['Stadium', [dr.stadium, dr.city].filter(Boolean).join(', ')], ['Attendance', dr.attendance ? Number(dr.attendance).toLocaleString('en-GB') : ''], ['Line-ups', [dr.home.formation, dr.away.formation].filter(Boolean).join(' v ')], ['Statistics', Object.keys(dr.stats).length + ' figures']].filter(f => f[1]).map(f => `<div><dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>
     ${warn.map(w => `<p class="msg err">${esc(w)}</p>`).join('')}
     <div class="actions" style="margin-top:20px">
       ${ex ? `<button id="upd" type="button">Update match data</button><a class="btn ghost" href="#match-${esc(ex.id)}">Open match</a>` : '<button id="ok" type="button">OK, add match</button>'}
