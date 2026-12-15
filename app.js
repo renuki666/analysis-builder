@@ -3,7 +3,7 @@ const app = document.getElementById('app');
 const LOCAL_KEY = 'rbv-local-v1', GH_KEY = 'rbv-github-v1';
 const STATS = [
   ['possession', 'Possession', '%'], ['xg', 'Expected goals (xG)', ''], ['shots', 'Total shots', ''],
-  ['shotsOnTarget', 'Shots on target', ''], ['bigChances', 'Big chances', ''], ['passes', 'Passes', ''],
+  ['shotsOnTarget', 'Shots on target', ''], ['bigChances', 'Big chances', ''], ['touchesBox', 'Touches in opposition box', ''], ['passes', 'Passes', ''],
   ['passAccuracy', 'Pass accuracy', '%'], ['corners', 'Corners', ''], ['fouls', 'Fouls', ''],
   ['yellow', 'Yellow cards', ''], ['red', 'Red cards', ''], ['offsides', 'Offsides', '']
 ];
@@ -60,6 +60,7 @@ function route() {
   else if (h === 'teams') viewTeams();
   else if (h.startsWith('team-')) viewTeam(h.slice(5));
   else if (h === 'admin') viewAdmin();
+  else if (h === 'import') viewImport();
   else if (h === 'add-match') { editing = { kind: 'match', m: null }; viewAdmin() }
   else viewHome();
   window.scrollTo(0, 0);
@@ -174,6 +175,7 @@ function viewMatch(id) {
 
     ${m.videos?.length ? `<h2>Video</h2><div class="links">${m.videos.map(v => `<a href="${esc(/^https?:\/\//.test(v.url) ? v.url : '#')}" target="_blank" rel="noopener">${esc(v.title || v.url)}</a>`).join('')}</div>` : ''}
     ${m.notes ? `<h2>Notes</h2><p>${esc(m.notes)}</p>` : ''}
+    ${m.source?.url ? `<p class="muted small" style="margin-top:32px">Match data and line-ups: <a href="${esc(/^https:\/\/www\.fotmob\.com\//.test(m.source.url) ? m.source.url : '#')}" target="_blank" rel="noopener">FotMob</a>.</p>` : ''}
   `;
   flash = null;
   const seg = app.querySelector('#seg');
@@ -188,6 +190,12 @@ function viewMatch(id) {
 }
 function linesOf(f) { return String(f || '').split('-').map(Number).filter(n => n > 0) }
 function sidePlayers(side, view, isHome) {
+  if (view === 'formation' && side.positions?.length) {
+    return side.positions.map(([px, py], i) => {
+      const x = px * 52.5, y = py * 68;
+      return { x: isHome ? x : 105 - x, y: isHome ? y : 68 - y, name: side.lineup?.[i], shirt: side.shirts?.[i] };
+    });
+  }
   const lines = linesOf(side[view] || side.formation);
   const out = [{ x: 5, y: 34, name: side.lineup?.[0] }];
   let k = 1;
@@ -210,6 +218,7 @@ function pitchSvg(m, view, hc, ac) {
   [[m.home, true, hc], [m.away, false, ac]].forEach(([side, isHome, c]) => {
     for (const p of sidePlayers(side, view, isHome)) {
       s += `<circle cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="1.9" fill="${esc(c)}" stroke="#fff" stroke-width=".4"/>`;
+      if (names && p.shirt) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 0.75).toFixed(2)}" text-anchor="middle" font-size="2" font-family="Barlow, sans-serif" font-weight="700" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width=".25" paint-order="stroke">${esc(p.shirt)}</text>`;
       if (names && p.name) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 4.6).toFixed(2)}" text-anchor="middle" font-size="2.1" font-family="Barlow, sans-serif" font-weight="600" fill="#fff">${esc(p.name)}</text>`;
     }
   });
@@ -340,6 +349,7 @@ function viewAdmin() {
 function viewForm() {
   if (editing.kind === 'team') return teamForm(editing.t);
   const m = editing.m || { home: {}, away: {}, stats: {}, findings: [], videos: [], competition: 'Jupiler Pro League', season: '2026/27', perspective: 'Post-match' };
+  const isNew = !editing.m || editing.isNew;
   const tn = id => id ? team(id).name : '';
   const side = (k, label) => {
     const s = m[k] || {};
@@ -357,8 +367,10 @@ function viewForm() {
     </fieldset>`;
   };
   app.innerHTML = `
-    <div class="crumbs"><a href="#admin" id="back">Admin</a> / ${editing.m ? 'Edit match' : 'Add match'}</div>
-    <h1>${editing.m ? 'Edit match' : 'Add match'}</h1>
+    <div class="crumbs"><a href="#admin" id="back">Admin</a> / ${isNew ? 'Add match' : 'Edit match'}</div>
+    <h1>${isNew ? 'Add match' : 'Edit match'}</h1>
+    ${m.source?.url ? `<p class="msg ok">Match info, statistics and line-ups are filled in from FotMob. Add your summaries, key findings and the shapes in and out of possession.</p>`
+      : `<p class="msg">Fastest way: open the match on FotMob and press the <b>Send to Renuki</b> bookmark. <a href="#import">Set it up</a></p>`}
     <datalist id="teamlist">${data.teams.map(t => `<option value="${esc(t.name)}">`).join('')}</datalist>
     <form class="form" id="mf">
       <fieldset><legend>Match</legend><div class="grid">
@@ -410,11 +422,16 @@ function viewForm() {
       lineup: f[k + '.lineup'].split('\n').map(s => s.trim()).filter(Boolean),
       shapeNote: f[k + '.shapeNote'].trim(), summary: f[k + '.summary'].trim()
     });
-    const home = sideOf('home'), away = sideOf('away');
+    const keepFm = (k, side) => {
+      const old = m[k] || {};
+      if (old.positions && old.positions.length === side.lineup.length && old.lineup?.join('|') === side.lineup.join('|')) { side.positions = old.positions; side.shirts = old.shirts }
+      return side;
+    };
+    const home = keepFm('home', sideOf('home')), away = keepFm('away', sideOf('away'));
     const stats = {};
     STATS.forEach(([k]) => { const a = f[`s.${k}.0`], b = f[`s.${k}.1`]; if (a !== '' || b !== '') stats[k] = [num(a), num(b)] });
     const rec = {
-      id: editing.m?.id || `${f.date}-${home.team}-${away.team}`,
+      id: isNew ? `${f.date}-${home.team}-${away.team}` : editing.m.id,
       date: f.date, kickoff: f.kickoff, competition: f.competition.trim(), round: f.round.trim(), season: f.season.trim(),
       stadium: f.stadium.trim(), city: f.city.trim(), attendance: f.attendance === '' ? '' : +f.attendance, referee: f.referee.trim(),
       perspective: f.perspective, home, away, stats,
@@ -422,12 +439,180 @@ function viewForm() {
       videos: f.videos.split('\n').map(s => s.trim()).filter(Boolean).map(l => { const i = l.lastIndexOf('|'); return i < 0 ? { title: l, url: l } : { title: l.slice(0, i).trim(), url: l.slice(i + 1).trim() } }),
       notes: f.notes.trim()
     };
-    if (!editing.m && data.matches.some(x => x.id === rec.id)) { err.hidden = false; err.textContent = 'This match is already on the site.'; return }
+    if (m.source) rec.source = m.source;
+    if (isNew && data.matches.some(x => x.id === rec.id)) { err.hidden = false; err.textContent = 'This match is already on the site.'; return }
     const i = data.matches.findIndex(x => x.id === rec.id);
     if (i >= 0) data.matches[i] = rec; else data.matches.push(rec);
     e.submitter && (e.submitter.disabled = true);
-    await persist(`${editing.m ? 'Update' : 'Add'} match ${rec.id}`);
+    await persist(`${isNew ? 'Add' : 'Update'} match ${rec.id}`);
     editing = null; location.hash = 'match-' + rec.id;
+  });
+}
+
+// ---------- FotMob import ----------
+// Runs on a FotMob match page as a bookmarklet: reads the page's own data and hands it to this site.
+function fotmobBookmarklet(S) {
+  const w = window.open(S + '#import', '_blank');
+  let ready = 0, d = null;
+  const go = () => { if (ready && d && w) w.postMessage({ rbvImport: d }, new URL(S).origin) };
+  addEventListener('message', e => { if (e.source === w && e.data === 'rbv-ready') { ready = 1; go() } });
+  (async () => {
+    try {
+      const h = await (await fetch(location.href)).text();
+      const m = h.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+      const p = JSON.parse(m[1]).props.pageProps, c = p.content || {};
+      if (!p.general || !p.general.matchId) throw new Error('Open a match page on FotMob first');
+      const lu = t => t && { formation: t.formation, starters: (t.starters || []).map(s => ({ name: s.name, lastName: s.lastName, shirt: s.shirtNumber, x: s.horizontalLayout && s.horizontalLayout.x, y: s.horizontalLayout && s.horizontalLayout.y })) };
+      const mf = c.matchFacts || {}, all = c.stats && c.stats.Periods && c.stats.Periods.All;
+      d = {
+        url: location.href.split('#')[0], general: p.general,
+        header: { teams: (p.header.teams || []).map(t => ({ name: t.name, id: t.id, score: t.score })), status: { utcTime: p.header.status && p.header.status.utcTime } },
+        info: mf.infoBox,
+        halves: ((mf.events && mf.events.events) || []).filter(e => e.type === 'Half').map(e => ({ halfStrShort: e.halfStrShort, homeScore: e.homeScore, awayScore: e.awayScore })),
+        stats: ((all && all.stats) || []).map(g => ({ key: g.key, stats: g.stats.map(s => ({ key: s.key, stats: s.stats })) })),
+        lineup: c.lineup && { type: c.lineup.lineupType, home: lu(c.lineup.homeTeam), away: lu(c.lineup.awayTeam) }
+      };
+    } catch (x) { d = { error: String(x.message || x) } }
+    go();
+  })();
+}
+const bookmarkletHref = () => 'javascript:' + encodeURIComponent(`(${fotmobBookmarklet.toString()})(${JSON.stringify(location.origin + location.pathname)})`);
+
+const fmNum = v => { const m = String(v ?? '').match(/-?\d+(\.\d+)?/); return m ? +m[0] : null };
+const fmPct = v => { const m = String(v ?? '').match(/\((\d+)%\)/); return m ? +m[1] : null };
+function fromFotmob(d) {
+  const g = d.general || {}, info = d.info || {}, teams = d.header?.teams || [];
+  const all = {};
+  (d.stats || []).forEach(gr => (gr.stats || []).forEach(s => { if (s.stats && s.stats[0] != null && !(s.key in all)) all[s.key] = s.stats }));
+  const stats = {};
+  const set = (k, key, f = fmNum) => { const v = all[key]; if (v) { const r = [f(v[0]), f(v[1])]; if (r[0] != null || r[1] != null) stats[k] = r } };
+  set('possession', 'BallPossesion'); set('xg', 'expected_goals'); set('shots', 'total_shots'); set('shotsOnTarget', 'ShotsOnTarget');
+  set('bigChances', 'big_chance'); set('touchesBox', 'touches_opp_box'); set('passes', 'passes'); set('passAccuracy', 'accurate_passes', fmPct);
+  set('corners', 'corners'); set('fouls', 'fouls'); set('yellow', 'yellow_cards'); set('red', 'red_cards'); set('offsides', 'Offsides');
+  const utc = g.matchTimeUTCDate || d.header?.status?.utcTime;
+  let date = '', kickoff = '', season = '';
+  if (utc) {
+    const pt = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(utc)).map(p => [p.type, p.value]));
+    date = `${pt.year}-${pt.month}-${pt.day}`; kickoff = `${pt.hour}:${pt.minute}`;
+    const y = +pt.year; season = +pt.month >= 7 ? `${y}/${String(y + 1).slice(2)}` : `${y - 1}/${String(y).slice(2)}`;
+  }
+  const ht = (d.halves || []).find(h => h.halfStrShort === 'HT');
+  const side = (i, lu, ck) => {
+    const t = teams[i] || {}, st = lu?.starters || [];
+    const s = {
+      fm: { id: t.id, name: t.name, color: g.teamColors?.lightMode?.[ck] },
+      score: t.score ?? '', ht: ht ? (i ? ht.awayScore : ht.homeScore) : '',
+      formation: lu?.formation || '', inPossession: '', outOfPossession: '',
+      lineup: st.map(p => p.lastName || p.name), shirts: st.map(p => p.shirt || ''), shapeNote: '', summary: ''
+    };
+    if (st.length && st.every(p => p.x != null && p.y != null)) s.positions = st.map(p => [p.x, p.y]);
+    return s;
+  };
+  const rn = String(g.leagueRoundName || g.matchRound || '');
+  return {
+    date, kickoff, season,
+    competition: g.leagueId === 40 || g.parentLeagueId === 40 ? 'Jupiler Pro League' : (g.leagueName || ''),
+    round: /^\d+$/.test(rn) ? 'Matchday ' + rn : rn,
+    stadium: info.Stadium?.name || '', city: String(info.Stadium?.city || '').replace(/\s*\(.*\)$/, ''),
+    attendance: info.Attendance || '', referee: info.Referee?.text || '',
+    perspective: 'Post-match',
+    home: side(0, d.lineup?.home, 'home'), away: side(1, d.lineup?.away, 'away'),
+    stats, findings: [], videos: [], notes: '',
+    source: { name: 'FotMob', url: d.url, id: String(g.matchId || '') },
+    _finished: !!g.finished, _predicted: !!d.lineup && d.lineup.type !== 'standard'
+  };
+}
+function resolveTeam(fm) {
+  let t = data.teams.find(x => fm.id && x.fotmobId === fm.id) || data.teams.find(x => x.name.toLowerCase() === String(fm.name || '').toLowerCase());
+  if (!t) {
+    t = { id: slug(fm.name), name: fm.name, short: String(fm.name).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase(), color: fm.color || '#777777', color2: '#ffffff', summary: '' };
+    data.teams.push(t);
+  }
+  if (fm.id && !t.fotmobId) t.fotmobId = fm.id;
+  return t.id;
+}
+function finishDraft(dr) {
+  const m = JSON.parse(JSON.stringify(dr));
+  ['home', 'away'].forEach(k => { m[k].team = resolveTeam(m[k].fm); delete m[k].fm });
+  delete m._finished; delete m._predicted;
+  return m;
+}
+
+let importMsg = null, importListening = false;
+function viewImport() {
+  document.title = 'Import from FotMob · ' + data.site.name;
+  if (!importListening) {
+    importListening = true;
+    addEventListener('message', e => {
+      if (!/^https:\/\/(www\.)?fotmob\.com$/.test(e.origin) || !e.data || typeof e.data !== 'object' || !e.data.rbvImport) return;
+      importMsg = e.data.rbvImport;
+      if (location.hash === '#import') viewImport();
+    });
+  }
+  if (window.opener && !importMsg) {
+    let n = 0;
+    const ping = setInterval(() => {
+      if (importMsg || n++ > 30) return clearInterval(ping);
+      try { window.opener.postMessage('rbv-ready', '*') } catch { clearInterval(ping) }
+    }, 300);
+  }
+  if (importMsg) return importPreview(importMsg);
+  app.innerHTML = `
+    <h1>Import matches from FotMob</h1>
+    ${window.opener ? '<p class="msg">Getting the match from FotMob…</p>' : ''}
+    <p class="summary">FotMob doesn't let other websites read its pages, so the site can't open a pasted link by itself. A bookmark does it instead: it reads the FotMob match page that you have open and sends it here.</p>
+    <h2>Set it up once</h2>
+    <ol class="findings">
+      <li><span>Show the bookmarks bar in your browser (Ctrl+Shift+B, or Cmd+Shift+B on a Mac).</span></li>
+      <li><span>Drag this button onto the bookmarks bar: <a class="btn" id="bm" href="#" style="margin-inline-start:8px">Send to Renuki</a></span></li>
+    </ol>
+    <h2>Every time you add a match</h2>
+    <ol class="findings">
+      <li><span>Open the match on <a href="https://www.fotmob.com" target="_blank" rel="noopener">fotmob.com</a>.</span></li>
+      <li><span>Press <b>Send to Renuki</b> in the bookmarks bar.</span></li>
+      <li><span>This site opens in a new tab and shows the match. Press <b>OK</b>, then add your summaries, key findings and shapes.</span></li>
+    </ol>`;
+  const bm = app.querySelector('#bm');
+  bm.setAttribute('href', bookmarkletHref());
+  bm.addEventListener('click', e => { e.preventDefault(); bm.textContent = 'Drag me to the bookmarks bar' });
+}
+function importPreview(raw) {
+  if (raw.error) {
+    app.innerHTML = `<h1>Couldn't read the match</h1><p class="msg err">${esc(raw.error)}</p><p>Open a single match page on FotMob and press the bookmark again.</p><p><a href="#">Back to matches</a></p>`;
+    importMsg = null; return;
+  }
+  let dr;
+  try { dr = fromFotmob(raw) } catch (e) { app.innerHTML = `<h1>Couldn't read the match</h1><p class="msg err">FotMob's page looks different from what the site expects (${esc(e.message)}).</p>`; importMsg = null; return }
+  const ex = data.matches.find(x => x.source?.id && x.source.id === dr.source.id);
+  const hn = dr.home.fm.name, an = dr.away.fm.name;
+  const warn = [!dr._finished && 'This match has not finished yet, so the score and statistics are not final.', dr._predicted && 'FotMob shows predicted line-ups for this match, not the real ones.'].filter(Boolean);
+  app.innerHTML = `
+    <h1>${ex ? 'This match is already on the site' : 'Add this match?'}</h1>
+    <div class="board">
+      <span class="team r">${esc(hn)}</span>
+      <div><div class="score">${esc(dr.home.score)} – ${esc(dr.away.score)}</div>${dr.home.ht !== '' ? `<div class="ht">HT ${esc(dr.home.ht)} – ${esc(dr.away.ht)}</div>` : ''}</div>
+      <span class="team">${esc(an)}</span>
+    </div>
+    <div class="facts">${[['Date', [fmtDate(dr.date), dr.kickoff].filter(Boolean).join(', ')], ['Competition', [dr.competition, dr.round].filter(Boolean).join(' · ')], ['Stadium', [dr.stadium, dr.city].filter(Boolean).join(', ')], ['Attendance', dr.attendance ? Number(dr.attendance).toLocaleString('en-GB') : ''], ['Line-ups', [dr.home.formation, dr.away.formation].filter(Boolean).join(' v ')], ['Statistics', Object.keys(dr.stats).length + ' figures']].filter(f => f[1]).map(f => `<div><span>${esc(f[0])}</span> <b>${esc(f[1])}</b></div>`).join('')}</div>
+    ${warn.map(w => `<p class="msg err">${esc(w)}</p>`).join('')}
+    <div class="actions" style="margin-top:20px">
+      ${ex ? `<button id="upd" type="button">Update FotMob data</button><a class="btn ghost" href="#match-${esc(ex.id)}">Open match</a>` : '<button id="ok" type="button">OK, add match</button>'}
+      <button class="ghost" id="no" type="button">Cancel</button>
+    </div>
+    ${ex ? '<p class="muted small">Updating replaces the match info, statistics and line-ups. Your summaries, findings, shapes and notes stay as they are.</p>' : ''}`;
+  app.querySelector('#no').addEventListener('click', () => { importMsg = null; location.hash = '' });
+  app.querySelector('#ok')?.addEventListener('click', () => {
+    importMsg = null;
+    editing = { kind: 'match', m: finishDraft(dr), isNew: true };
+    location.hash = 'admin';
+  });
+  app.querySelector('#upd')?.addEventListener('click', async e => {
+    e.target.disabled = true;
+    const nm = finishDraft(dr);
+    ['date', 'kickoff', 'season', 'competition', 'round', 'stadium', 'city', 'attendance', 'referee', 'stats', 'source'].forEach(k => ex[k] = nm[k]);
+    ['home', 'away'].forEach(k => ['team', 'score', 'ht', 'formation', 'lineup', 'shirts', 'positions'].forEach(f => { if (nm[k][f] !== undefined) ex[k][f] = nm[k][f] }));
+    await persist('Update FotMob data for ' + ex.id);
+    importMsg = null; location.hash = 'match-' + ex.id;
   });
 }
 
