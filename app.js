@@ -710,7 +710,7 @@ function findBox() {
   if (!afKey()) return `<div class="msg">Search for a match by team: add your free API-Football key in <a href="#admin">Admin</a>, under Match data.
     Or open the match on FotMob and press the <b>Send to Renuki</b> bookmark (<a href="#import">set it up</a>).</div>`;
   const s = afState;
-  return `<fieldset><legend>Find the match</legend>
+  return `<p class="msg">Open the match on FotMob and press the <b>Send to Renuki</b> bookmark (<a href="#import">set it up</a>), or search below.</p><fieldset><legend>Find the match (API-Football)</legend>
     <form id="afq" class="actions"><input name="q" placeholder="Team, e.g. Mechelen" value="${esc(s.q)}" style="flex:1;min-width:200px" autocomplete="off"><button type="submit">Search</button></form>
     ${s.busy ? `<p class="muted">${esc(s.busy)}</p>` : ''}
     ${s.err ? `<p class="msg err">${esc(s.err)}</p>` : ''}
