@@ -7,72 +7,156 @@
     "teamSummaryMin": 3
   },
   "teams": [
-    { "id": "kv-mechelen", "name": "KV Mechelen", "short": "MEC", "color": "#f2c200", "color2": "#c8102e", "summary": "" },
-    { "id": "union-sg", "name": "Union SG", "short": "USG", "color": "#f6d100", "color2": "#1d3f8f",
+    {
+      "id": "kv-mechelen",
+      "name": "KV Mechelen",
+      "short": "MEC",
+      "color": "#f2c200",
+      "color2": "#c8102e",
+      "summary": ""
+    },
+    {
+      "id": "union-sg",
+      "name": "Union SG",
+      "short": "USG",
+      "color": "#f6d100",
+      "color2": "#1d3f8f",
       "summary": "Across three analysed matches Union were most dangerous straight after winning the ball: 6 of their 9 big chances came within 10 seconds of a regain, nearly always through the right half-space. In build-up they form a 3-2-5 with the left-back stepping into midfield, which leaves the space behind him open when the first pass is lost. Out of possession they press man-to-man from a 3-4-3 for the first 30 minutes, then drop into a 5-4-1 mid-block. Main weakness: crosses to the far post. All three goals conceded from open play came from crosses from the right.",
-      "summaryUpdated": "2026-12-14" },
-    { "id": "club-brugge", "name": "Club Brugge", "short": "CLU", "color": "#1a62c8", "color2": "#111111", "summary": "" },
-    { "id": "rsc-anderlecht", "name": "RSC Anderlecht", "short": "AND", "color": "#5b2c83", "color2": "#ffffff", "summary": "" },
-    { "id": "krc-genk", "name": "KRC Genk", "short": "GNK", "color": "#1e4fa3", "color2": "#ffffff", "summary": "" }
+      "summaryUpdated": "2026-12-14"
+    },
+    {
+      "id": "club-brugge",
+      "name": "Club Brugge",
+      "short": "CLU",
+      "color": "#1a62c8",
+      "color2": "#111111",
+      "summary": ""
+    },
+    {
+      "id": "rsc-anderlecht",
+      "name": "RSC Anderlecht",
+      "short": "AND",
+      "color": "#5b2c83",
+      "color2": "#ffffff",
+      "summary": ""
+    },
+    {
+      "id": "krc-genk",
+      "name": "KRC Genk",
+      "short": "GNK",
+      "color": "#1e4fa3",
+      "color2": "#ffffff",
+      "summary": ""
+    }
   ],
   "matches": [
     {
-      "id": "2026-12-06-union-sg-club-brugge",
-      "date": "2026-12-06", "kickoff": "18:30",
-      "competition": "Jupiler Pro League", "round": "Matchday 17", "season": "2026/27",
-      "stadium": "Stade Joseph Marien", "city": "Brussels", "attendance": 8500, "referee": "",
-      "perspective": "Opposition analysis",
-      "home": {
-        "team": "union-sg", "score": 2, "ht": 1,
-        "formation": "3-4-3", "inPossession": "3-2-5", "outOfPossession": "5-4-1",
-        "lineup": ["Scherpen", "Mac Allister", "Burgess", "Leysen", "Khalaili", "Sykes", "Rasmussen", "Niang", "Van de Perre", "Ait El Hadj", "David"],
-        "shapeNote": "Left wing-back tucks in next to the two midfielders; right wing-back stays high and wide.",
-        "summary": "Union pressed high for the first half hour and scored both goals from quick regains in Brugge's half. After the break they dropped into a 5-4-1 and let Brugge have the ball, defending crosses well apart from one late chance."
-      },
-      "away": {
-        "team": "club-brugge", "score": 1, "ht": 0,
-        "formation": "4-3-3", "inPossession": "3-2-5", "outOfPossession": "4-4-2",
-        "lineup": ["Mignolet", "Seys", "Ordóñez", "Mechele", "De Cuyper", "Onyedika", "Vanaken", "Jashari", "Skov Olsen", "Nilsson", "Tzolis"],
-        "shapeNote": "Onyedika drops between the centre-backs; full-backs push up on both sides.",
-        "summary": "Brugge controlled the ball after the break but struggled to break the low block. Most of their danger came from the left side, with Tzolis cutting inside. Lost the ball 7 times in their own third in the first half under Union's press."
-      },
-      "stats": {
-        "possession": [42, 58], "xg": [1.84, 1.12], "shots": [13, 15], "shotsOnTarget": [6, 4],
-        "bigChances": [3, 1], "passes": [356, 511], "passAccuracy": [79, 86],
-        "corners": [4, 7], "fouls": [12, 9], "yellow": [2, 1], "red": [0, 0], "offsides": [3, 1]
-      },
-      "findings": [
-        "Brugge's build-up breaks down on their left: 5 of 7 losses in their own third came after a pass into the left-back under pressure.",
-        "Union's best chances came within 10 seconds of a regain. Brugge's rest defence had only two players behind the ball.",
-        "After 60' Brugge pushed both full-backs high and left the centre-backs 2 v 2 against Union's front three."
-      ],
-      "videos": [ { "title": "Union press triggers, 3 clips", "url": "https://example.com" } ],
-      "notes": ""
-    },
-    {
       "id": "2026-11-29-kv-mechelen-union-sg",
-      "date": "2026-11-29", "kickoff": "16:00",
-      "competition": "Jupiler Pro League", "round": "Matchday 16", "season": "2026/27",
-      "stadium": "AFAS Stadion Achter de Kazerne", "city": "Mechelen", "attendance": 13200, "referee": "",
+      "date": "2026-11-29",
+      "kickoff": "16:00",
+      "competition": "Jupiler Pro League",
+      "round": "Matchday 16",
+      "season": "2026/27",
+      "stadium": "AFAS Stadion Achter de Kazerne",
+      "city": "Mechelen",
+      "attendance": 13200,
+      "referee": "",
       "perspective": "Post-match",
       "home": {
-        "team": "kv-mechelen", "score": 1, "ht": 1,
-        "formation": "4-4-2", "inPossession": "4-2-4", "outOfPossession": "4-4-2",
-        "lineup": ["Coucke", "Foket", "Bates", "Storm", "Mrabti", "Schoofs", "Van Hecke", "Hairemans", "Pflücke", "Lauberbach", "Kaya"],
+        "team": "kv-mechelen",
+        "score": 1,
+        "ht": 1,
+        "formation": "4-4-2",
+        "inPossession": "4-2-4",
+        "outOfPossession": "4-4-2",
+        "lineup": [
+          "Coucke",
+          "Foket",
+          "Bates",
+          "Storm",
+          "Mrabti",
+          "Schoofs",
+          "Van Hecke",
+          "Hairemans",
+          "Pflücke",
+          "Lauberbach",
+          "Kaya"
+        ],
         "shapeNote": "Compact 4-4-2 mid-block; wingers stay narrow.",
         "summary": "Mechelen started well and scored from a set piece, but faded after the break. The 4-4-2 block stayed compact centrally, but Union kept finding the space between full-back and winger."
       },
       "away": {
-        "team": "union-sg", "score": 2, "ht": 1,
-        "formation": "3-4-3", "inPossession": "3-2-5", "outOfPossession": "5-4-1",
-        "lineup": ["Scherpen", "Mac Allister", "Burgess", "Leysen", "Khalaili", "Sykes", "Rasmussen", "Niang", "Van de Perre", "Ait El Hadj", "David"],
+        "team": "union-sg",
+        "score": 2,
+        "ht": 1,
+        "formation": "3-4-3",
+        "inPossession": "3-2-5",
+        "outOfPossession": "5-4-1",
+        "lineup": [
+          "Scherpen",
+          "Mac Allister",
+          "Burgess",
+          "Leysen",
+          "Khalaili",
+          "Sykes",
+          "Rasmussen",
+          "Niang",
+          "Van de Perre",
+          "Ait El Hadj",
+          "David"
+        ],
         "shapeNote": "Same 3-2-5 build-up shape as usual.",
         "summary": "Union were patient in possession and won it with the left-sided overload. Both goals came after switches to the right wing-back. Conceded once from a corner at the far post."
       },
       "stats": {
-        "possession": [44, 56], "xg": [0.92, 1.67], "shots": [9, 14], "shotsOnTarget": [3, 6],
-        "bigChances": [1, 3], "passes": [372, 488], "passAccuracy": [80, 84],
-        "corners": [5, 6], "fouls": [14, 11], "yellow": [3, 2], "red": [0, 0], "offsides": [1, 2]
+        "possession": [
+          44,
+          56
+        ],
+        "xg": [
+          0.92,
+          1.67
+        ],
+        "shots": [
+          9,
+          14
+        ],
+        "shotsOnTarget": [
+          3,
+          6
+        ],
+        "bigChances": [
+          1,
+          3
+        ],
+        "passes": [
+          372,
+          488
+        ],
+        "passAccuracy": [
+          80,
+          84
+        ],
+        "corners": [
+          5,
+          6
+        ],
+        "fouls": [
+          14,
+          11
+        ],
+        "yellow": [
+          3,
+          2
+        ],
+        "red": [
+          0,
+          0
+        ],
+        "offsides": [
+          1,
+          2
+        ]
       },
       "findings": [
         "Union overloaded the left and switched play to the right wing-back 11 times. Both goals came from these switches.",
@@ -84,28 +168,111 @@
     },
     {
       "id": "2026-11-22-union-sg-krc-genk",
-      "date": "2026-11-22", "kickoff": "13:30",
-      "competition": "Jupiler Pro League", "round": "Matchday 15", "season": "2026/27",
-      "stadium": "Stade Joseph Marien", "city": "Brussels", "attendance": 8100, "referee": "",
+      "date": "2026-11-22",
+      "kickoff": "13:30",
+      "competition": "Jupiler Pro League",
+      "round": "Matchday 15",
+      "season": "2026/27",
+      "stadium": "Stade Joseph Marien",
+      "city": "Brussels",
+      "attendance": 8100,
+      "referee": "",
       "perspective": "Post-match",
       "home": {
-        "team": "union-sg", "score": 3, "ht": 2,
-        "formation": "3-4-3", "inPossession": "3-2-5", "outOfPossession": "3-4-3",
-        "lineup": ["Scherpen", "Mac Allister", "Burgess", "Leysen", "Khalaili", "Sykes", "Rasmussen", "Niang", "Van de Perre", "Ait El Hadj", "David"],
+        "team": "union-sg",
+        "score": 3,
+        "ht": 2,
+        "formation": "3-4-3",
+        "inPossession": "3-2-5",
+        "outOfPossession": "3-4-3",
+        "lineup": [
+          "Scherpen",
+          "Mac Allister",
+          "Burgess",
+          "Leysen",
+          "Khalaili",
+          "Sykes",
+          "Rasmussen",
+          "Niang",
+          "Van de Perre",
+          "Ait El Hadj",
+          "David"
+        ],
         "shapeNote": "Pressed man-to-man for the full 90 minutes.",
         "summary": "Union pressed man-to-man for the whole match and Genk could not play through it. Three goals, two after regains in the final third."
       },
       "away": {
-        "team": "krc-genk", "score": 1, "ht": 0,
-        "formation": "4-2-3-1", "inPossession": "2-3-5", "outOfPossession": "4-4-2",
-        "lineup": ["Penders", "El Ouahdi", "Smets", "Sadick", "Kayembe", "Heynen", "Hrosovsky", "Ito", "Steuckers", "Arokodare", "Bangoura"],
+        "team": "krc-genk",
+        "score": 1,
+        "ht": 0,
+        "formation": "4-2-3-1",
+        "inPossession": "2-3-5",
+        "outOfPossession": "4-4-2",
+        "lineup": [
+          "Penders",
+          "El Ouahdi",
+          "Smets",
+          "Sadick",
+          "Kayembe",
+          "Heynen",
+          "Hrosovsky",
+          "Ito",
+          "Steuckers",
+          "Arokodare",
+          "Bangoura"
+        ],
         "shapeNote": "Both full-backs very high in possession.",
         "summary": "Genk tried to build short from the goalkeeper and lost the ball repeatedly. Their goal came from a cross to the far post."
       },
       "stats": {
-        "possession": [47, 53], "xg": [2.41, 0.88], "shots": [17, 8], "shotsOnTarget": [8, 2],
-        "bigChances": [4, 1], "passes": [398, 455], "passAccuracy": [81, 83],
-        "corners": [6, 3], "fouls": [10, 13], "yellow": [1, 3], "red": [0, 0], "offsides": [2, 0]
+        "possession": [
+          47,
+          53
+        ],
+        "xg": [
+          2.41,
+          0.88
+        ],
+        "shots": [
+          17,
+          8
+        ],
+        "shotsOnTarget": [
+          8,
+          2
+        ],
+        "bigChances": [
+          4,
+          1
+        ],
+        "passes": [
+          398,
+          455
+        ],
+        "passAccuracy": [
+          81,
+          83
+        ],
+        "corners": [
+          6,
+          3
+        ],
+        "fouls": [
+          10,
+          13
+        ],
+        "yellow": [
+          1,
+          3
+        ],
+        "red": [
+          0,
+          0
+        ],
+        "offsides": [
+          2,
+          0
+        ]
       },
       "findings": [
         "Genk lost the ball 9 times in their own third, 6 of them on goal kicks played short.",
@@ -117,28 +284,111 @@
     },
     {
       "id": "2026-11-08-club-brugge-rsc-anderlecht",
-      "date": "2026-11-08", "kickoff": "18:30",
-      "competition": "Jupiler Pro League", "round": "Matchday 13", "season": "2026/27",
-      "stadium": "Jan Breydelstadion", "city": "Bruges", "attendance": 26400, "referee": "",
+      "date": "2026-11-08",
+      "kickoff": "18:30",
+      "competition": "Jupiler Pro League",
+      "round": "Matchday 13",
+      "season": "2026/27",
+      "stadium": "Jan Breydelstadion",
+      "city": "Bruges",
+      "attendance": 26400,
+      "referee": "",
       "perspective": "Opposition analysis",
       "home": {
-        "team": "club-brugge", "score": 2, "ht": 0,
-        "formation": "4-3-3", "inPossession": "3-2-5", "outOfPossession": "4-4-2",
-        "lineup": ["Mignolet", "Seys", "Ordóñez", "Mechele", "De Cuyper", "Onyedika", "Vanaken", "Jashari", "Skov Olsen", "Nilsson", "Tzolis"],
+        "team": "club-brugge",
+        "score": 2,
+        "ht": 0,
+        "formation": "4-3-3",
+        "inPossession": "3-2-5",
+        "outOfPossession": "4-4-2",
+        "lineup": [
+          "Mignolet",
+          "Seys",
+          "Ordóñez",
+          "Mechele",
+          "De Cuyper",
+          "Onyedika",
+          "Vanaken",
+          "Jashari",
+          "Skov Olsen",
+          "Nilsson",
+          "Tzolis"
+        ],
         "shapeNote": "Onyedika drops into the back line in build-up.",
         "summary": "Brugge dominated the ball and broke Anderlecht down in the second half with runs from midfield into the box."
       },
       "away": {
-        "team": "rsc-anderlecht", "score": 0, "ht": 0,
-        "formation": "4-2-3-1", "inPossession": "4-2-3-1", "outOfPossession": "4-4-1-1",
-        "lineup": ["Coosemans", "Sardella", "Hey", "Augustinsson", "Maamar", "Hazard", "Stroeykens", "Dendoncker", "Verschaeren", "Dolberg", "Edozie"],
+        "team": "rsc-anderlecht",
+        "score": 0,
+        "ht": 0,
+        "formation": "4-2-3-1",
+        "inPossession": "4-2-3-1",
+        "outOfPossession": "4-4-1-1",
+        "lineup": [
+          "Coosemans",
+          "Sardella",
+          "Hey",
+          "Augustinsson",
+          "Maamar",
+          "Hazard",
+          "Stroeykens",
+          "Dendoncker",
+          "Verschaeren",
+          "Dolberg",
+          "Edozie"
+        ],
         "shapeNote": "Deep 4-4-1-1 block for most of the match.",
         "summary": "Anderlecht defended deep and held out for an hour, but offered almost nothing on the counter."
       },
       "stats": {
-        "possession": [64, 36], "xg": [2.05, 0.41], "shots": [19, 6], "shotsOnTarget": [7, 1],
-        "bigChances": [3, 0], "passes": [612, 341], "passAccuracy": [89, 78],
-        "corners": [9, 2], "fouls": [8, 15], "yellow": [1, 4], "red": [0, 0], "offsides": [2, 1]
+        "possession": [
+          64,
+          36
+        ],
+        "xg": [
+          2.05,
+          0.41
+        ],
+        "shots": [
+          19,
+          6
+        ],
+        "shotsOnTarget": [
+          7,
+          1
+        ],
+        "bigChances": [
+          3,
+          0
+        ],
+        "passes": [
+          612,
+          341
+        ],
+        "passAccuracy": [
+          89,
+          78
+        ],
+        "corners": [
+          9,
+          2
+        ],
+        "fouls": [
+          8,
+          15
+        ],
+        "yellow": [
+          1,
+          4
+        ],
+        "red": [
+          0,
+          0
+        ],
+        "offsides": [
+          2,
+          1
+        ]
       },
       "findings": [
         "Brugge's late runs from central midfield into the box created both goals.",
