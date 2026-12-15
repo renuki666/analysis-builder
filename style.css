@@ -123,3 +123,6 @@ label small{font-weight:400;color:var(--muted)}
 .adminlist div{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0;flex-wrap:wrap}
 .badge{font-size:12px;background:#fff4c2;color:#4a3b00;padding:2px 8px;border-radius:10px;margin-inline-start:6px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.srcbox{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:var(--soft)}
+.srcbox summary{cursor:pointer;line-height:1.5}
+.srcbox[open]{background:transparent}

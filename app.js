@@ -175,6 +175,7 @@ function viewMatch(id) {
 
     ${m.videos?.length ? `<h2>Video</h2><div class="links">${m.videos.map(v => `<a href="${esc(/^https?:\/\//.test(v.url) ? v.url : '#')}" target="_blank" rel="noopener">${esc(v.title || v.url)}</a>`).join('')}</div>` : ''}
     ${m.notes ? `<h2>Notes</h2><p>${esc(m.notes)}</p>` : ''}
+    ${m.source?.name === 'API-Football' ? '<p class="muted small" style="margin-top:32px">Match data and line-ups: API-Football.</p>' : ''}
     ${m.source?.url ? `<p class="muted small" style="margin-top:32px">Match data and line-ups: <a href="${esc(/^https:\/\/www\.fotmob\.com\//.test(m.source.url) ? m.source.url : '#')}" target="_blank" rel="noopener">FotMob</a>.</p>` : ''}
   `;
   flash = null;
@@ -316,6 +317,10 @@ function viewAdmin() {
     <h2>Teams</h2>
     <div class="adminlist">${data.teams.map(t => `<div><span>${dot(t)} ${esc(t.name)} <span class="muted small">${teamMatches(t.id).length} matches${t.summary ? ', summary written' : ''}</span></span>
       <button class="ghost" data-team="${esc(t.id)}" type="button">Edit team</button></div>`).join('')}</div>
+    <h2>Match data</h2>
+    <p class="muted">Key for searching matches by team (API-Football, free plan: 100 requests a day, about 3 per match). It stays in this browser.</p>
+    <form id="aff" class="actions"><input name="key" type="password" value="${esc(afKey())}" placeholder="API-Football key" autocomplete="off" style="flex:1;min-width:220px"><button type="submit">Save key</button></form>
+    <p class="muted small">${afKey() ? 'Key saved.' : 'No key yet. Get one free at dashboard.api-football.com.'}</p>
     <h2>Publishing</h2>
     <p class="muted">Changes are saved straight to the GitHub repository that hosts the site. Use a fine-grained token with access to this one repository only and the permission Contents: read and write. The token stays in this browser.</p>
     <form id="ghf" class="grid">
@@ -338,6 +343,11 @@ function viewAdmin() {
     data.matches = data.matches.filter(m => m.id !== b.dataset.del);
     await persist('Delete match ' + b.dataset.del); viewAdmin();
   }));
+  app.querySelector('#aff').addEventListener('submit', e => {
+    e.preventDefault();
+    store.set(AF_KEY, { key: new FormData(e.target).get('key').trim() });
+    flash = ['ok', 'API-Football key saved. Use + Add match to search for a match.']; viewAdmin();
+  });
   app.querySelector('#ghf').addEventListener('submit', e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
@@ -351,28 +361,41 @@ function viewForm() {
   const m = editing.m || { home: {}, away: {}, stats: {}, findings: [], videos: [], competition: 'Jupiler Pro League', season: '2026/27', perspective: 'Post-match' };
   const isNew = !editing.m || editing.isNew;
   const tn = id => id ? team(id).name : '';
-  const side = (k, label) => {
+  const sideData = (k, label) => {
     const s = m[k] || {};
     return `<fieldset><legend>${label}</legend><div class="grid">
       <label>Team<input name="${k}.team" list="teamlist" value="${esc(tn(s.team))}" required></label>
       <label>Goals<input name="${k}.score" type="number" min="0" value="${esc(s.score ?? '')}" required></label>
       <label>Goals at half-time<input name="${k}.ht" type="number" min="0" value="${esc(s.ht ?? '')}"></label>
       <label>Formation<small>e.g. 4-3-3</small><input name="${k}.formation" value="${esc(s.formation || '')}" pattern="[0-9]+(-[0-9]+)+"></label>
-      <label>In possession<small>e.g. 3-2-5</small><input name="${k}.inPossession" value="${esc(s.inPossession || '')}" pattern="[0-9]+(-[0-9]+)+"></label>
-      <label>Out of possession<small>e.g. 4-4-2</small><input name="${k}.outOfPossession" value="${esc(s.outOfPossession || '')}" pattern="[0-9]+(-[0-9]+)+"></label>
     </div>
     <label style="margin-top:12px">Starting XI<small>One name per line: goalkeeper first, then each line from defence to attack, left to right</small><textarea name="${k}.lineup" rows="6">${esc((s.lineup || []).join('\n'))}</textarea></label>
-    <label style="margin-top:12px">Shape note<input name="${k}.shapeNote" value="${esc(s.shapeNote || '')}"></label>
-    <label style="margin-top:12px">Summary<textarea name="${k}.summary" rows="5">${esc(s.summary || '')}</textarea></label>
     </fieldset>`;
   };
+  const sideMine = (k, label) => {
+    const s = m[k] || {};
+    return `<fieldset><legend>${esc(s.team ? tn(s.team) : label)}</legend>
+    ${s.formation ? `<p class="muted small" style="margin:0 0 10px">Line-up: ${esc(s.formation)}</p>` : ''}
+    <label>Summary<textarea name="${k}.summary" rows="5">${esc(s.summary || '')}</textarea></label>
+    <div class="grid" style="margin-top:12px">
+      <label>Shape in possession<small>e.g. 3-2-5</small><input name="${k}.inPossession" value="${esc(s.inPossession || '')}" pattern="[0-9]+(-[0-9]+)+"></label>
+      <label>Shape out of possession<small>e.g. 4-4-2</small><input name="${k}.outOfPossession" value="${esc(s.outOfPossession || '')}" pattern="[0-9]+(-[0-9]+)+"></label>
+    </div>
+    <label style="margin-top:12px">Shape note<input name="${k}.shapeNote" value="${esc(s.shapeNote || '')}"></label>
+    </fieldset>`;
+  };
+  const imported = !!m.source;
+  const srcName = m.source?.name || 'FotMob';
+  const dataLine = imported ? `${esc(tn(m.home.team))} ${esc(m.home.score)}–${esc(m.away.score)} ${esc(tn(m.away.team))} · ${esc(fmtDate(m.date))} · ${esc([m.competition, m.round].filter(Boolean).join(', '))} · stats and line-ups` : '';
   app.innerHTML = `
     <div class="crumbs"><a href="#admin" id="back">Admin</a> / ${isNew ? 'Add match' : 'Edit match'}</div>
     <h1>${isNew ? 'Add match' : 'Edit match'}</h1>
-    ${m.source?.url ? `<p class="msg ok">Match info, statistics and line-ups are filled in from FotMob. Add your summaries, key findings and the shapes in and out of possession.</p>`
-      : `<p class="msg">Fastest way: open the match on FotMob and press the <b>Send to Renuki</b> bookmark. <a href="#import">Set it up</a></p>`}
+    ${imported || !isNew ? '' : findBox()}
     <datalist id="teamlist">${data.teams.map(t => `<option value="${esc(t.name)}">`).join('')}</datalist>
     <form class="form" id="mf">
+      <details class="srcbox" ${imported || (isNew && afKey()) ? '' : 'open'}>
+        <summary>${imported ? `<b>From ${esc(srcName)}:</b> ${dataLine} <span class="muted">(open to check or correct)</span>` : '<b>Match data</b> <span class="muted">(fill in by hand)</span>'}</summary>
+        <div class="form" style="margin-top:16px">
       <fieldset><legend>Match</legend><div class="grid">
         <label>Date<input name="date" type="date" value="${esc(m.date || '')}" required></label>
         <label>Kick-off<input name="kickoff" type="time" value="${esc(m.kickoff || '')}"></label>
@@ -383,24 +406,29 @@ function viewForm() {
         <label>City<input name="city" value="${esc(m.city || '')}"></label>
         <label>Attendance<input name="attendance" type="number" min="0" value="${esc(m.attendance || '')}"></label>
         <label>Referee<input name="referee" value="${esc(m.referee || '')}"></label>
-        <label>Type of analysis<select name="perspective">${PERSPECTIVES.map(p => `<option ${p === m.perspective ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
       </div></fieldset>
-      ${side('home', 'Home team')}
-      ${side('away', 'Away team')}
-      <fieldset><legend>Statistics (FotMob)</legend>
+      ${sideData('home', 'Home team')}
+      ${sideData('away', 'Away team')}
+      <fieldset><legend>Statistics</legend>
         <div class="sgrid"><span class="h">Statistic</span><span class="h">Home</span><span class="h">Away</span>
         ${STATS.map(([k, label, unit]) => `<span>${esc(label)}${unit ? ' (' + unit + ')' : ''}</span>
           <input name="s.${k}.0" type="number" step="any" min="0" value="${esc(m.stats?.[k]?.[0] ?? '')}" aria-label="${esc(label)} home">
           <input name="s.${k}.1" type="number" step="any" min="0" value="${esc(m.stats?.[k]?.[1] ?? '')}" aria-label="${esc(label)} away">`).join('')}
         </div></fieldset>
+        </div>
+      </details>
+      <label style="max-width:320px">Type of analysis<select name="perspective">${PERSPECTIVES.map(p => `<option ${p === m.perspective ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+      <div class="two">${sideMine('home', 'Home team')}${sideMine('away', 'Away team')}</div>
       <fieldset><legend>Analysis</legend>
         <label>Key findings<small>One finding per line, 3 to 5 is best</small><textarea name="findings" rows="5">${esc((m.findings || []).join('\n'))}</textarea></label>
-        <label style="margin-top:12px">Video links<small>One per line: title | https://link</small><textarea name="videos" rows="3">${esc((m.videos || []).map(v => `${v.title} | ${v.url}`).join('\n'))}</textarea></label>
         <label style="margin-top:12px">Notes<textarea name="notes" rows="3">${esc(m.notes || '')}</textarea></label>
+        <label style="margin-top:12px">Video links<small>One per line: title | https://link</small><textarea name="videos" rows="3">${esc((m.videos || []).map(v => `${v.title} | ${v.url}`).join('\n'))}</textarea></label>
       </fieldset>
       <p id="ferr" class="msg err" hidden></p>
       <div class="actions"><button type="submit">Save match</button><button class="ghost" type="button" id="cancel">Cancel</button></div>
     </form>`;
+  if (!imported && isNew) bindFind(viewForm);
+  app.querySelector('#mf').addEventListener('invalid', e => { const d = e.target.closest('details'); if (d) d.open = true }, true);
   const back = () => { editing = null; location.hash === '#admin' ? viewAdmin() : (location.hash = 'admin') };
   app.querySelector('#cancel').addEventListener('click', back);
   app.querySelector('#back').addEventListener('click', e => { e.preventDefault(); back() });
@@ -523,12 +551,13 @@ function fromFotmob(d) {
   };
 }
 function resolveTeam(fm) {
-  let t = data.teams.find(x => fm.id && x.fotmobId === fm.id) || data.teams.find(x => x.name.toLowerCase() === String(fm.name || '').toLowerCase());
+  const key = fm.key || 'fotmobId';
+  let t = data.teams.find(x => fm.id && x[key] === fm.id) || data.teams.find(x => x.name.toLowerCase() === String(fm.name || '').toLowerCase());
   if (!t) {
     t = { id: slug(fm.name), name: fm.name, short: String(fm.name).replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase(), color: fm.color || '#777777', color2: '#ffffff', summary: '' };
     data.teams.push(t);
   }
-  if (fm.id && !t.fotmobId) t.fotmobId = fm.id;
+  if (fm.id && !t[key]) t[key] = fm.id;
   return t.id;
 }
 function finishDraft(dr) {
@@ -583,7 +612,11 @@ function importPreview(raw) {
   }
   let dr;
   try { dr = fromFotmob(raw) } catch (e) { app.innerHTML = `<h1>Couldn't read the match</h1><p class="msg err">FotMob's page looks different from what the site expects (${esc(e.message)}).</p>`; importMsg = null; return }
-  const ex = data.matches.find(x => x.source?.id && x.source.id === dr.source.id);
+  draftPreview(dr, () => { importMsg = null; location.hash = '' });
+}
+function draftPreview(dr, onCancel) {
+  const ex = data.matches.find(x => x.source?.id && x.source.id === dr.source.id && (x.source.name || 'FotMob') === dr.source.name)
+    || data.matches.find(x => x.date === dr.date && team(x.home.team).name === dr.home.fm.name);
   const hn = dr.home.fm.name, an = dr.away.fm.name;
   const warn = [!dr._finished && 'This match has not finished yet, so the score and statistics are not final.', dr._predicted && 'FotMob shows predicted line-ups for this match, not the real ones.'].filter(Boolean);
   app.innerHTML = `
@@ -596,24 +629,121 @@ function importPreview(raw) {
     <div class="facts">${[['Date', [fmtDate(dr.date), dr.kickoff].filter(Boolean).join(', ')], ['Competition', [dr.competition, dr.round].filter(Boolean).join(' · ')], ['Stadium', [dr.stadium, dr.city].filter(Boolean).join(', ')], ['Attendance', dr.attendance ? Number(dr.attendance).toLocaleString('en-GB') : ''], ['Line-ups', [dr.home.formation, dr.away.formation].filter(Boolean).join(' v ')], ['Statistics', Object.keys(dr.stats).length + ' figures']].filter(f => f[1]).map(f => `<div><span>${esc(f[0])}</span> <b>${esc(f[1])}</b></div>`).join('')}</div>
     ${warn.map(w => `<p class="msg err">${esc(w)}</p>`).join('')}
     <div class="actions" style="margin-top:20px">
-      ${ex ? `<button id="upd" type="button">Update FotMob data</button><a class="btn ghost" href="#match-${esc(ex.id)}">Open match</a>` : '<button id="ok" type="button">OK, add match</button>'}
+      ${ex ? `<button id="upd" type="button">Update match data</button><a class="btn ghost" href="#match-${esc(ex.id)}">Open match</a>` : '<button id="ok" type="button">OK, add match</button>'}
       <button class="ghost" id="no" type="button">Cancel</button>
     </div>
-    ${ex ? '<p class="muted small">Updating replaces the match info, statistics and line-ups. Your summaries, findings, shapes and notes stay as they are.</p>' : ''}`;
-  app.querySelector('#no').addEventListener('click', () => { importMsg = null; location.hash = '' });
+    ${ex ? '<p class="muted small">Updating replaces the match info, statistics and line-ups. Your summaries, findings, shapes and notes stay as they are.</p>' : ''}
+    <p class="muted small">Source: ${esc(dr.source.name)}.</p>`;
+  app.querySelector('#no').addEventListener('click', onCancel);
   app.querySelector('#ok')?.addEventListener('click', () => {
     importMsg = null;
     editing = { kind: 'match', m: finishDraft(dr), isNew: true };
-    location.hash = 'admin';
+    if (location.hash === '#admin') viewForm(); else location.hash = 'admin';
   });
   app.querySelector('#upd')?.addEventListener('click', async e => {
     e.target.disabled = true;
     const nm = finishDraft(dr);
-    ['date', 'kickoff', 'season', 'competition', 'round', 'stadium', 'city', 'attendance', 'referee', 'stats', 'source'].forEach(k => ex[k] = nm[k]);
+    ['date', 'kickoff', 'season', 'competition', 'round', 'stadium', 'city', 'attendance', 'referee', 'stats', 'source'].forEach(k => { if (nm[k] !== '' || !ex[k]) ex[k] = nm[k] });
     ['home', 'away'].forEach(k => ['team', 'score', 'ht', 'formation', 'lineup', 'shirts', 'positions'].forEach(f => { if (nm[k][f] !== undefined) ex[k][f] = nm[k][f] }));
     await persist('Update FotMob data for ' + ex.id);
     importMsg = null; location.hash = 'match-' + ex.id;
   });
+}
+
+// ---------- API-Football search ----------
+const AF_KEY = 'rbv-apifootball-v1';
+const afKey = () => (store.get(AF_KEY) || {}).key || '';
+async function af(path) {
+  const r = await fetch('https://v3.football.api-sports.io/' + path, { headers: { 'x-apisports-key': afKey() } });
+  const j = await r.json().catch(() => ({}));
+  const errs = j.errors && (Array.isArray(j.errors) ? j.errors : Object.values(j.errors));
+  if (!r.ok || (errs && errs.length)) throw new Error((errs && errs.join(' ')) || `API-Football error (${r.status})`);
+  return j.response || [];
+}
+function brusselsParts(ts) {
+  const pt = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ts)).map(p => [p.type, p.value]));
+  return { date: `${pt.year}-${pt.month}-${pt.day}`, time: `${pt.hour}:${pt.minute}` };
+}
+function fromApiFootball(fx) {
+  const f = fx.fixture || {}, lg = fx.league || {}, tm = fx.teams || {};
+  const when = brusselsParts((f.timestamp ? f.timestamp * 1000 : f.date));
+  const st = {};
+  (fx.statistics || []).forEach((s, i) => (s.statistics || []).forEach(x => { (st[x.type] = st[x.type] || [null, null])[s.team?.id === tm.away?.id ? 1 : 0] = x.value }));
+  const stats = {};
+  const set = (k, type) => { const v = st[type]; if (v) { const r = [fmNum(v[0]), fmNum(v[1])]; if (r[0] != null || r[1] != null) stats[k] = r } };
+  set('possession', 'Ball Possession'); set('xg', 'expected_goals'); set('shots', 'Total Shots'); set('shotsOnTarget', 'Shots on Goal');
+  set('passes', 'Total passes'); set('passAccuracy', 'Passes %'); set('corners', 'Corner Kicks'); set('fouls', 'Fouls');
+  set('yellow', 'Yellow Cards'); set('red', 'Red Cards'); set('offsides', 'Offsides');
+  const side = k => {
+    const t = tm[k] || {}, lu = (fx.lineups || []).find(l => l.team?.id === t.id) || {};
+    const xi = (lu.startXI || []).map(p => p.player || {});
+    const s = {
+      fm: { id: t.id, name: t.name, color: lu.team?.colors?.player?.primary ? '#' + lu.team.colors.player.primary : '', key: 'apifId' },
+      score: fx.goals?.[k] ?? '', ht: fx.score?.halftime?.[k] ?? '',
+      formation: lu.formation || '', inPossession: '', outOfPossession: '',
+      lineup: xi.map(p => String(p.name || '').replace(/^[A-Z]\.\s*/, '')), shirts: xi.map(p => String(p.number ?? '')), shapeNote: '', summary: ''
+    };
+    if (xi.length && xi.every(p => /^\d+:\d+$/.test(p.grid || ''))) {
+      const g = xi.map(p => p.grid.split(':').map(Number)), rows = Math.max(...g.map(x => x[0]));
+      s.positions = g.map(([r, c]) => {
+        const n = g.filter(x => x[0] === r).length;
+        return [0.1 + (r - 1) * (0.77 / Math.max(rows - 1, 1)), c / (n + 1)];
+      });
+    }
+    return s;
+  };
+  const season = lg.season ? `${lg.season}/${String(lg.season + 1).slice(2)}` : '';
+  const rd = String(lg.round || '').match(/Regular Season - (\d+)/);
+  return {
+    date: when.date, kickoff: when.time, season,
+    competition: lg.name || '', round: rd ? 'Matchday ' + rd[1] : (lg.round || ''),
+    stadium: f.venue?.name || '', city: f.venue?.city || '', attendance: '', referee: String(f.referee || '').replace(/,.*$/, ''),
+    perspective: 'Post-match', home: side('home'), away: side('away'),
+    stats, findings: [], videos: [], notes: '',
+    source: { name: 'API-Football', id: String(f.id || ''), url: '' },
+    _finished: ['FT', 'AET', 'PEN'].includes(f.status?.short), _predicted: !(fx.lineups || []).length
+  };
+}
+
+let afState = { q: '', teams: null, team: null, fixtures: null, err: '', busy: '' };
+function findBox() {
+  if (!afKey()) return `<div class="msg">Search for a match by team: add your free API-Football key in <a href="#admin">Admin</a>, under Match data.
+    Or open the match on FotMob and press the <b>Send to Renuki</b> bookmark (<a href="#import">set it up</a>).</div>`;
+  const s = afState;
+  return `<fieldset><legend>Find the match</legend>
+    <form id="afq" class="actions"><input name="q" placeholder="Team, e.g. Mechelen" value="${esc(s.q)}" style="flex:1;min-width:200px" autocomplete="off"><button type="submit">Search</button></form>
+    ${s.busy ? `<p class="muted">${esc(s.busy)}</p>` : ''}
+    ${s.err ? `<p class="msg err">${esc(s.err)}</p>` : ''}
+    ${s.teams && !s.team ? (s.teams.length ? `<div class="adminlist" style="margin:12px 0 0">${s.teams.map(t => `<div><span>${esc(t.team.name)} <span class="muted small">${esc(t.team.country || '')}</span></span><button class="ghost" type="button" data-aft="${esc(t.team.id)}">Show matches</button></div>`).join('')}</div>` : '<p class="muted">No team found.</p>') : ''}
+    ${s.team && s.fixtures ? `<p style="margin:14px 0 6px"><b>${esc(s.team.name)}</b> · <a href="#" id="afback">another team</a></p>
+      <div class="adminlist">${s.fixtures.map(fx => { const w = brusselsParts(fx.fixture.timestamp * 1000); const done = ['FT', 'AET', 'PEN'].includes(fx.fixture.status.short);
+        return `<div><span>${esc(fmtDate(w.date))} · ${esc(fx.teams.home.name)} ${done ? esc(fx.goals.home) + '–' + esc(fx.goals.away) : 'v'} ${esc(fx.teams.away.name)} <span class="muted small">${esc(fx.league.name)}</span></span><button class="ghost" type="button" data-afx="${esc(fx.fixture.id)}">Choose</button></div>` }).join('') || '<p class="muted">No matches found.</p>'}</div>` : ''}
+  </fieldset>`;
+}
+function bindFind(rerender) {
+  const run = async (busy, fn) => { afState.busy = busy; afState.err = ''; rerender(); let done = false; try { done = await fn() } catch (e) { afState.err = e.message } afState.busy = ''; if (!done) rerender() };
+  app.querySelector('#afq')?.addEventListener('submit', e => {
+    e.preventDefault();
+    const q = new FormData(e.target).get('q').trim();
+    if (q.length < 3) { afState.err = 'Type at least 3 letters.'; return rerender() }
+    afState = { q, teams: null, team: null, fixtures: null, err: '', busy: '' };
+    run('Searching…', async () => { afState.teams = (await af('teams?search=' + encodeURIComponent(q))).slice(0, 8) });
+  });
+  app.querySelectorAll('[data-aft]').forEach(b => b.addEventListener('click', () => {
+    const t = afState.teams.find(x => String(x.team.id) === b.dataset.aft).team;
+    run('Loading matches…', async () => {
+      const [last, next] = await Promise.all([af(`fixtures?team=${t.id}&last=10`), af(`fixtures?team=${t.id}&next=3`).catch(() => [])]);
+      afState.team = t; afState.fixtures = [...next.reverse(), ...last];
+    });
+  }));
+  app.querySelector('#afback')?.addEventListener('click', e => { e.preventDefault(); afState.team = null; afState.fixtures = null; rerender() });
+  app.querySelectorAll('[data-afx]').forEach(b => b.addEventListener('click', () => run('Loading the match…', async () => {
+    const fx = (await af('fixtures?id=' + b.dataset.afx))[0];
+    if (!fx) throw new Error('Match not found.');
+    afState.busy = '';
+    draftPreview(fromApiFootball(fx), () => { editing = { kind: 'match', m: null }; viewForm() });
+    return true;
+  })));
 }
 
 function teamForm(t) {
