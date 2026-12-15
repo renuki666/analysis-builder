@@ -141,7 +141,7 @@ function viewMatch(id) {
     ${m.home.ht != null && m.home.ht !== '' ? `<p class="ht">Half time ${esc(m.home.ht)}–${esc(m.away.ht)}</p>` : ''}
     <dl class="facts">${facts.map(f => `<div><dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>
 
-    ${m.findings?.length ? `<section class="kf"><h2>Key findings</h2><ol class="findings">${m.findings.map(f => `<li><span><mark>${esc(f)}</mark></span></li>`).join('')}</ol></section>` : ''}
+    ${m.findings?.length ? `<section class="kf"><h2>Key findings</h2><ul class="findings">${m.findings.map(f => `<li><span><mark>${esc(f)}</mark></span></li>`).join('')}</ul></section>` : ''}
 
     <h2>Shapes</h2>
     <div class="seg" id="seg">
@@ -581,12 +581,12 @@ function viewImport() {
     ${window.opener ? '<p class="msg">Getting the match from FotMob…</p>' : ''}
     <p class="summary">FotMob doesn't let other websites read its pages, so the site can't open a pasted link by itself. A bookmark does it instead: it reads the FotMob match page that you have open and sends it here.</p>
     <h2>Set it up once</h2>
-    <ol class="findings">
+    <ol class="steps">
       <li><span>Show the bookmarks bar in your browser (Ctrl+Shift+B, or Cmd+Shift+B on a Mac).</span></li>
       <li><span>Drag this button onto the bookmarks bar: <a class="btn" id="bm" href="#" style="margin-inline-start:8px">Send to Renuki</a></span></li>
     </ol>
     <h2>Every time you add a match</h2>
-    <ol class="findings">
+    <ol class="steps">
       <li><span>Open the match on <a href="https://www.fotmob.com" target="_blank" rel="noopener">fotmob.com</a>.</span></li>
       <li><span>Press <b>Send to Renuki</b> in the bookmarks bar.</span></li>
       <li><span>This site opens in a new tab and shows the match. Press <b>OK</b>, then add your summaries, key findings and shapes.</span></li>
