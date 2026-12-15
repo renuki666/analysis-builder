@@ -1,0 +1,462 @@
+{
+const app = document.getElementById('app');
+const LOCAL_KEY = 'rbv-local-v1', GH_KEY = 'rbv-github-v1';
+const STATS = [
+  ['possession', 'Possession', '%'], ['xg', 'Expected goals (xG)', ''], ['shots', 'Total shots', ''],
+  ['shotsOnTarget', 'Shots on target', ''], ['bigChances', 'Big chances', ''], ['passes', 'Passes', ''],
+  ['passAccuracy', 'Pass accuracy', '%'], ['corners', 'Corners', ''], ['fouls', 'Fouls', ''],
+  ['yellow', 'Yellow cards', ''], ['red', 'Red cards', ''], ['offsides', 'Offsides', '']
+];
+const PERSPECTIVES = ['Post-match', 'Opposition analysis', 'Live at the stadium'];
+let base = null, data = null, editing = null, flash = null;
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const slug = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch { return false } },
+  del(k) { try { localStorage.removeItem(k) } catch {} }
+};
+const fmtDate = d => { if (!d) return ''; const [y, m, day] = d.split('-').map(Number); return new Date(y, m - 1, day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) };
+const team = id => data.teams.find(t => t.id === id) || { id, name: id || '?', short: '', color: '#888', color2: '#888', summary: '' };
+const dot = t => `<i class="dot" style="--c1:${esc(t.color)};--c2:${esc(t.color2)}"></i>`;
+const num = v => v === '' || v == null || isNaN(+v) ? null : +v;
+
+// ---------- data ----------
+function merge() {
+  const loc = store.get(LOCAL_KEY);
+  data = JSON.parse(JSON.stringify(base));
+  data.localDraft = false;
+  if (loc) {
+    data.localDraft = true;
+    data.teams = loc.teams; data.matches = loc.matches;
+  }
+  data.matches.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+}
+function cleanData() {
+  return { site: data.site, teams: data.teams, matches: data.matches };
+}
+async function load() {
+  try {
+    const r = await fetch('data/matches.json', { cache: 'no-store' });
+    base = await r.json();
+  } catch (e) {
+    app.innerHTML = '<p>Could not load data/matches.json.</p>'; return;
+  }
+  merge();
+  const n = base.site?.name || 'Match analysis';
+  document.getElementById('brand').textContent = n;
+  document.getElementById('foot-name').textContent = n;
+  document.getElementById('demo').hidden = !base.site?.demo;
+  route();
+}
+
+// ---------- router ----------
+function route() {
+  const h = location.hash.slice(1);
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on',
+    (a.dataset.nav === 'home' && (h === '' || h.startsWith('match-'))) || (a.dataset.nav === 'teams' && h.startsWith('team'))));
+  if (h.startsWith('match-')) viewMatch(h.slice(6));
+  else if (h === 'teams') viewTeams();
+  else if (h.startsWith('team-')) viewTeam(h.slice(5));
+  else if (h === 'admin') viewAdmin();
+  else if (h === 'add-match') { editing = { kind: 'match', m: null }; viewAdmin() }
+  else viewHome();
+  window.scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+
+// ---------- home ----------
+let filt = { team: '', comp: '', q: '' };
+function viewHome() {
+  const comps = [...new Set(data.matches.map(m => m.competition).filter(Boolean))];
+  const teams = data.teams.filter(t => data.matches.some(m => m.home.team === t.id || m.away.team === t.id)).sort((a, b) => a.name.localeCompare(b.name));
+  document.title = data.site.name;
+  app.innerHTML = `
+    <h1>Analysed matches</h1>
+    <p class="muted">${esc(data.site.tagline || '')}</p>
+    <div class="filters">
+      <select id="f-team" aria-label="Team"><option value="">All teams</option>${teams.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select>
+      <select id="f-comp" aria-label="Competition"><option value="">All competitions</option>${comps.map(c => `<option>${esc(c)}</option>`).join('')}</select>
+      <input id="f-q" type="search" placeholder="Search" aria-label="Search">
+    </div>
+    <div class="list" id="list"></div>`;
+  const ft = app.querySelector('#f-team'), fc = app.querySelector('#f-comp'), fq = app.querySelector('#f-q');
+  ft.value = filt.team; fc.value = filt.comp; fq.value = filt.q;
+  const draw = () => {
+    filt = { team: ft.value, comp: fc.value, q: fq.value.trim().toLowerCase() };
+    const ms = data.matches.filter(m =>
+      (!filt.team || m.home.team === filt.team || m.away.team === filt.team) &&
+      (!filt.comp || m.competition === filt.comp) &&
+      (!filt.q || [team(m.home.team).name, team(m.away.team).name, m.stadium, m.round, m.competition].join(' ').toLowerCase().includes(filt.q)));
+    app.querySelector('#list').innerHTML = ms.length ? ms.map(rowHtml).join('') : '<p class="muted" style="padding:16px 4px">No matches yet.</p>';
+  };
+  [ft, fc].forEach(e => e.addEventListener('change', draw)); fq.addEventListener('input', draw);
+  draw();
+}
+function rowHtml(m) {
+  const h = team(m.home.team), a = team(m.away.team);
+  return `<a class="row" href="#match-${esc(m.id)}">
+    <span class="date">${esc(fmtDate(m.date))}</span>
+    <span class="t r">${esc(h.name)} ${dot(h)}</span>
+    <span class="sc">${esc(m.home.score)} – ${esc(m.away.score)}</span>
+    <span class="t">${dot(a)} ${esc(a.name)}</span>
+    <span class="tag">${esc([m.competition, m.round].filter(Boolean).join(' · '))}<br>${esc(m.perspective || '')}</span>
+  </a>`;
+}
+
+// ---------- match ----------
+function colorPair(h, a) {
+  const hex = c => { const v = String(c || '#888').replace('#', ''); return [0, 2, 4].map(i => parseInt(v.substr(i, 2), 16) || 0) };
+  const d = (x, y) => Math.hypot(...hex(x).map((v, i) => v - hex(y)[i]));
+  let hc = h.color, ac = a.color;
+  if (d(hc, ac) < 90) ac = d(hc, a.color2) > 90 ? a.color2 : '#1a62c8';
+  return [hc, ac];
+}
+function viewMatch(id) {
+  const m = data.matches.find(x => x.id === id);
+  if (!m) { app.innerHTML = '<p>Match not found. <a href="#">Back to matches</a></p>'; return }
+  const h = team(m.home.team), a = team(m.away.team);
+  const [hc, ac] = colorPair(h, a);
+  document.documentElement.style.setProperty('--home', hc);
+  document.documentElement.style.setProperty('--away', ac);
+  document.title = `${h.name} ${m.home.score}–${m.away.score} ${a.name} · ${data.site.name}`;
+  const facts = [
+    ['Date', [fmtDate(m.date), m.kickoff].filter(Boolean).join(', ')],
+    ['Competition', [m.competition, m.round].filter(Boolean).join(' · ')],
+    ['Season', m.season], ['Stadium', [m.stadium, m.city].filter(Boolean).join(', ')],
+    ['Attendance', m.attendance ? Number(m.attendance).toLocaleString('en-GB') : ''],
+    ['Referee', m.referee], ['Analysis', m.perspective]
+  ].filter(f => f[1]);
+  const stats = STATS.filter(([k]) => m.stats && m.stats[k] && (num(m.stats[k][0]) != null || num(m.stats[k][1]) != null));
+  app.innerHTML = `
+    ${flash ? `<p class="msg ${flash[0]}" style="margin-top:16px">${esc(flash[1])}</p>` : ''}
+    <div class="crumbs"><a href="#">Matches</a> / ${esc(h.name)} vs ${esc(a.name)}</div>
+    <div class="board">
+      <a class="team r" href="#team-${esc(h.id)}">${esc(h.name)} ${dot({ color: hc, color2: h.color2 })}</a>
+      <div><div class="score">${esc(m.home.score)} – ${esc(m.away.score)}</div>
+        ${m.home.ht != null && m.home.ht !== '' ? `<div class="ht">HT ${esc(m.home.ht)} – ${esc(m.away.ht)}</div>` : ''}</div>
+      <a class="team" href="#team-${esc(a.id)}">${dot({ color: ac, color2: a.color2 })} ${esc(a.name)}</a>
+    </div>
+    <div class="facts">${facts.map(f => `<div><span>${esc(f[0])}</span> <b>${esc(f[1])}</b></div>`).join('')}</div>
+
+    <h2>Shapes</h2>
+    <div class="seg" id="seg">
+      <button data-v="formation" class="on">Line-up</button>
+      <button data-v="inPossession">In possession</button>
+      <button data-v="outOfPossession">Out of possession</button>
+    </div>
+    <div class="pitchbox"><svg id="pitch" viewBox="0 0 105 68" role="img" aria-label="Team shapes on a pitch"></svg></div>
+    <div class="shapes" id="shapes"></div>
+
+    ${m.findings?.length ? `<h2>Key findings</h2><ol class="findings">${m.findings.map(f => `<li><span>${esc(f)}</span></li>`).join('')}</ol>` : ''}
+
+    <h2>Team summaries</h2>
+    <div class="two">
+      ${[[h, m.home, hc], [a, m.away, ac]].map(([t, s, c]) => `
+        <div class="card" style="--c1:${esc(c)}"><h3>${esc(t.name)}</h3>
+          <p>${esc(s.summary || 'No summary yet.')}</p>
+          ${s.shapeNote ? `<p class="muted small">${esc(s.shapeNote)}</p>` : ''}
+        </div>`).join('')}
+    </div>
+
+    ${stats.length ? `<h2>Match statistics</h2>
+    <div class="stats">
+      <div class="st"><b>${esc(h.short || h.name)}</b><span></span><b class="n r">${esc(a.short || a.name)}</b></div>
+      ${stats.map(([k, label, unit]) => {
+        const [x, y] = m.stats[k].map(v => num(v) ?? 0), t = x + y || 1;
+        return `<div class="st"><span class="n">${esc(x)}${unit}</span>
+          <div><div class="lab">${esc(label)}</div><div class="bars"><i class="h" style="width:${x / t * 100}%"></i><i class="a" style="width:${y / t * 100}%"></i></div></div>
+          <span class="n r">${esc(y)}${unit}</span></div>`
+      }).join('')}
+      <p class="muted small">Source: FotMob.</p>
+    </div>` : ''}
+
+    ${m.videos?.length ? `<h2>Video</h2><div class="links">${m.videos.map(v => `<a href="${esc(/^https?:\/\//.test(v.url) ? v.url : '#')}" target="_blank" rel="noopener">${esc(v.title || v.url)}</a>`).join('')}</div>` : ''}
+    ${m.notes ? `<h2>Notes</h2><p>${esc(m.notes)}</p>` : ''}
+  `;
+  flash = null;
+  const seg = app.querySelector('#seg');
+  const show = v => {
+    seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    app.querySelector('#pitch').innerHTML = pitchSvg(m, v, hc, ac);
+    const lab = s => s[v] || s.formation || '–';
+    app.querySelector('#shapes').innerHTML = `<span><b>${esc(h.name)}</b> ${esc(lab(m.home))}</span><span class="r"><b>${esc(a.name)}</b> ${esc(lab(m.away))}</span>`;
+  };
+  seg.addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.v) });
+  show('formation');
+}
+function linesOf(f) { return String(f || '').split('-').map(Number).filter(n => n > 0) }
+function sidePlayers(side, view, isHome) {
+  const lines = linesOf(side[view] || side.formation);
+  const out = [{ x: 5, y: 34, name: side.lineup?.[0] }];
+  let k = 1;
+  lines.forEach((n, i) => {
+    const x = 5 + (i + 1) * (38 / lines.length);
+    for (let j = 0; j < n; j++) {
+      let y = 68 * (j + 1) / (n + 1);
+      out.push({ x, y: isHome ? y : 68 - y, name: side.lineup?.[k] });
+      k++;
+    }
+  });
+  return out.map(p => isHome ? p : { ...p, x: 105 - p.x });
+}
+function pitchSvg(m, view, hc, ac) {
+  const L = 'fill="none" stroke="rgba(255,255,255,.7)" stroke-width=".35"';
+  let s = `<rect x=".5" y=".5" width="104" height="67" ${L}/><line x1="52.5" y1=".5" x2="52.5" y2="67.5" ${L}/>
+    <circle cx="52.5" cy="34" r="9.15" ${L}/><rect x=".5" y="13.85" width="16.5" height="40.3" ${L}/><rect x="88" y="13.85" width="16.5" height="40.3" ${L}/>
+    <rect x=".5" y="24.85" width="5.5" height="18.3" ${L}/><rect x="99" y="24.85" width="5.5" height="18.3" ${L}/>`;
+  const names = view === 'formation';
+  [[m.home, true, hc], [m.away, false, ac]].forEach(([side, isHome, c]) => {
+    for (const p of sidePlayers(side, view, isHome)) {
+      s += `<circle cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="1.9" fill="${esc(c)}" stroke="#fff" stroke-width=".4"/>`;
+      if (names && p.name) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 4.6).toFixed(2)}" text-anchor="middle" font-size="2.1" font-family="Barlow, sans-serif" font-weight="600" fill="#fff">${esc(p.name)}</text>`;
+    }
+  });
+  return s;
+}
+
+// ---------- teams ----------
+function teamMatches(id) { return data.matches.filter(m => m.home.team === id || m.away.team === id) }
+function viewTeams() {
+  document.title = 'Teams · ' + data.site.name;
+  const ts = data.teams.map(t => ({ t, n: teamMatches(t.id).length })).filter(x => x.n).sort((a, b) => b.n - a.n || a.t.name.localeCompare(b.t.name));
+  app.innerHTML = `<h1>Teams</h1><p class="muted">Every team that appears in an analysed match.</p>
+    <div class="tgrid">${ts.map(({ t, n }) => `<a class="tcard" href="#team-${esc(t.id)}" style="--c1:${esc(t.color)}"><b>${esc(t.name)}</b><span class="muted">${n} ${n === 1 ? 'match' : 'matches'}</span></a>`).join('')}</div>`;
+}
+function viewTeam(id) {
+  const t = data.teams.find(x => x.id === id);
+  if (!t) { app.innerHTML = '<p>Team not found. <a href="#teams">All teams</a></p>'; return }
+  document.title = t.name + ' · ' + data.site.name;
+  const ms = teamMatches(id), min = data.site.teamSummaryMin || 3;
+  const persp = ms.map(m => { const home = m.home.team === id; const me = home ? m.home : m.away, op = home ? m.away : m.home; return { m, home, me, op } });
+  let w = 0, d = 0, l = 0, gf = 0, ga = 0;
+  persp.forEach(({ me, op }) => { gf += +me.score || 0; ga += +op.score || 0; if (+me.score > +op.score) w++; else if (+me.score < +op.score) l++; else d++ });
+  const avg = (k, mine) => { const v = persp.map(({ m, home }) => num(m.stats?.[k]?.[home === mine ? 0 : 1])).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null };
+  const fmt = (v, k) => v == null ? '–' : (k === 'xg' ? v.toFixed(2) : (Math.round(v * 10) / 10).toString());
+  const forms = {}; persp.forEach(({ me }) => { if (me.formation) forms[me.formation] = (forms[me.formation] || 0) + 1 });
+  const summary = ms.length >= min
+    ? (t.summary ? `<p class="summary">${esc(t.summary)}</p>${t.summaryUpdated ? `<p class="muted small">Based on ${ms.length} analysed matches. Updated ${esc(fmtDate(t.summaryUpdated))}.</p>` : ''}` : `<p class="pending">${ms.length} matches analysed. The team summary has not been written yet.</p>`)
+    : `<p class="pending">The team summary appears after ${min} analysed matches. So far: ${ms.length} of ${min}.</p>`;
+  app.innerHTML = `
+    <div class="crumbs"><a href="#teams">Teams</a> / ${esc(t.name)}</div>
+    <h1 style="display:flex;align-items:center;gap:12px">${dot(t)} ${esc(t.name)}</h1>
+    <div class="kpis">
+      <div class="kpi"><div class="big">${ms.length}</div><div class="muted">Matches analysed</div></div>
+      <div class="kpi"><div class="big">${w}-${d}-${l}</div><div class="muted">Won, drawn, lost</div></div>
+      <div class="kpi"><div class="big">${gf}–${ga}</div><div class="muted">Goals for and against</div></div>
+      <div class="kpi"><div class="big">${fmt(avg('xg', true), 'xg')} / ${fmt(avg('xg', false), 'xg')}</div><div class="muted">Average xG for / against</div></div>
+      <div class="kpi"><div class="big">${Object.entries(forms).sort((a, b) => b[1] - a[1]).map(f => esc(f[0])).slice(0, 2).join(', ') || '–'}</div><div class="muted">Formations used</div></div>
+    </div>
+    <h2>How they play</h2>${summary}
+    <h2>Analysed matches</h2>
+    <div class="list">${persp.map(({ m }) => rowHtml(m)).join('')}</div>
+    <h2>Match by match</h2>
+    ${persp.map(({ m, op, me }) => `<div class="card" style="--c1:${esc(t.color)};margin-bottom:22px"><h3><a href="#match-${esc(m.id)}">${esc(fmtDate(m.date))} vs ${esc(team(op.team).name)}, ${esc(me.score)}–${esc(op.score)}</a></h3><p>${esc(me.summary || 'No summary for this match.')}</p></div>`).join('')}
+    <h2>Average statistics</h2>
+    <div class="tablewrap scroll"><table><thead><tr><th>Statistic</th><th class="num">${esc(t.short || t.name)}</th><th class="num">Opponents</th></tr></thead>
+      <tbody>${STATS.map(([k, label, unit]) => `<tr><td>${esc(label)}</td><td class="num">${fmt(avg(k, true), k)}${avg(k, true) != null ? unit : ''}</td><td class="num">${fmt(avg(k, false), k)}${avg(k, false) != null ? unit : ''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+// ---------- admin ----------
+function gh() { return store.get(GH_KEY) || {} }
+function b64(s) { const b = new TextEncoder().encode(s); let r = ''; for (let i = 0; i < b.length; i += 0x8000) r += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(r) }
+async function ghSave(msg) {
+  const c = gh();
+  if (!c.owner || !c.repo || !c.token) return false;
+  const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/data/matches.json`;
+  const head = { Authorization: `Bearer ${c.token}`, Accept: 'application/vnd.github+json' };
+  const br = c.branch || 'main';
+  const cur = await fetch(`${url}?ref=${encodeURIComponent(br)}`, { headers: head });
+  if (!cur.ok) throw new Error(`GitHub read failed (${cur.status})`);
+  const { sha } = await cur.json();
+  const put = await fetch(url, { method: 'PUT', headers: head, body: JSON.stringify({ message: msg, content: b64(JSON.stringify(cleanData(), null, 2) + '\n'), sha, branch: br }) });
+  if (!put.ok) throw new Error(`GitHub save failed (${put.status})`);
+  return true;
+}
+async function persist(msg) {
+  data.matches.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  try {
+    if (await ghSave(msg)) {
+      store.del(LOCAL_KEY);
+      base = JSON.parse(JSON.stringify(cleanData()));
+      flash = ['ok', 'Saved to GitHub. The public site updates in about a minute.'];
+      return;
+    }
+  } catch (e) {
+    store.set(LOCAL_KEY, cleanData());
+    flash = ['err', e.message + '. Kept the change in this browser instead.'];
+    return;
+  }
+  store.set(LOCAL_KEY, cleanData());
+  flash = ['ok', 'Saved in this browser only. Connect GitHub below to publish it to the site.'];
+}
+
+function viewAdmin() {
+  document.title = 'Admin · ' + data.site.name;
+  if (editing) return viewForm();
+  const c = gh();
+  app.innerHTML = `
+    <h1>Admin</h1>
+    ${flash ? `<p class="msg ${flash[0]}">${esc(flash[1])}</p>` : ''}
+    ${data.localDraft ? `<p class="msg">This browser has unpublished changes. <button class="ghost" id="discard" type="button">Discard them</button></p>` : ''}
+    <div class="actions" style="margin:12px 0 24px"><button id="add" type="button">Add match</button><button class="ghost" id="copy" type="button">Copy data as JSON</button></div>
+    <h2>Matches</h2>
+    <div class="adminlist">${data.matches.map(m => `<div><span>${esc(fmtDate(m.date))} · ${esc(team(m.home.team).name)} ${esc(m.home.score)}–${esc(m.away.score)} ${esc(team(m.away.team).name)}</span>
+      <span class="actions"><button class="ghost" data-edit="${esc(m.id)}" type="button">Edit</button><button class="ghost" data-del="${esc(m.id)}" type="button">Delete</button></span></div>`).join('') || '<p class="muted">No matches.</p>'}</div>
+    <h2>Teams</h2>
+    <div class="adminlist">${data.teams.map(t => `<div><span>${dot(t)} ${esc(t.name)} <span class="muted small">${teamMatches(t.id).length} matches${t.summary ? ', summary written' : ''}</span></span>
+      <button class="ghost" data-team="${esc(t.id)}" type="button">Edit team</button></div>`).join('')}</div>
+    <h2>Publishing</h2>
+    <p class="muted">Changes are saved straight to the GitHub repository that hosts the site. Use a fine-grained token with access to this one repository only and the permission Contents: read and write. The token stays in this browser.</p>
+    <form id="ghf" class="grid">
+      <label>GitHub user<input name="owner" value="${esc(c.owner || '')}" autocomplete="off"></label>
+      <label>Repository<input name="repo" value="${esc(c.repo || '')}" autocomplete="off"></label>
+      <label>Branch<input name="branch" value="${esc(c.branch || 'main')}" autocomplete="off"></label>
+      <label>Token<input name="token" type="password" value="${esc(c.token || '')}" autocomplete="off"></label>
+      <div class="actions"><button type="submit">Save connection</button></div>
+    </form>
+    <p id="ghs" class="muted small">${c.token ? 'Connected: ' + esc(c.owner) + '/' + esc(c.repo) : 'Not connected. Changes stay in this browser.'}</p>`;
+  flash = null;
+  const on = (sel, f) => app.querySelector(sel)?.addEventListener('click', f);
+  on('#add', () => { editing = { kind: 'match', m: null }; viewForm() });
+  on('#discard', () => { store.del(LOCAL_KEY); merge(); viewAdmin() });
+  on('#copy', async e => { try { await navigator.clipboard.writeText(JSON.stringify(cleanData(), null, 2)); e.target.textContent = 'Copied' } catch { e.target.textContent = 'Copy failed' } });
+  app.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => { editing = { kind: 'match', m: data.matches.find(m => m.id === b.dataset.edit) }; viewForm() }));
+  app.querySelectorAll('[data-team]').forEach(b => b.addEventListener('click', () => { editing = { kind: 'team', t: data.teams.find(t => t.id === b.dataset.team) }; viewForm() }));
+  app.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Click again to delete'; return }
+    data.matches = data.matches.filter(m => m.id !== b.dataset.del);
+    await persist('Delete match ' + b.dataset.del); viewAdmin();
+  }));
+  app.querySelector('#ghf').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    store.set(GH_KEY, { owner: f.owner.trim(), repo: f.repo.trim(), branch: f.branch.trim() || 'main', token: f.token.trim() });
+    flash = ['ok', 'Connection saved.']; viewAdmin();
+  });
+}
+
+function viewForm() {
+  if (editing.kind === 'team') return teamForm(editing.t);
+  const m = editing.m || { home: {}, away: {}, stats: {}, findings: [], videos: [], competition: 'Jupiler Pro League', season: '2026/27', perspective: 'Post-match' };
+  const tn = id => id ? team(id).name : '';
+  const side = (k, label) => {
+    const s = m[k] || {};
+    return `<fieldset><legend>${label}</legend><div class="grid">
+      <label>Team<input name="${k}.team" list="teamlist" value="${esc(tn(s.team))}" required></label>
+      <label>Goals<input name="${k}.score" type="number" min="0" value="${esc(s.score ?? '')}" required></label>
+      <label>Goals at half-time<input name="${k}.ht" type="number" min="0" value="${esc(s.ht ?? '')}"></label>
+      <label>Formation<small>e.g. 4-3-3</small><input name="${k}.formation" value="${esc(s.formation || '')}" pattern="[0-9]+(-[0-9]+)+"></label>
+      <label>In possession<small>e.g. 3-2-5</small><input name="${k}.inPossession" value="${esc(s.inPossession || '')}" pattern="[0-9]+(-[0-9]+)+"></label>
+      <label>Out of possession<small>e.g. 4-4-2</small><input name="${k}.outOfPossession" value="${esc(s.outOfPossession || '')}" pattern="[0-9]+(-[0-9]+)+"></label>
+    </div>
+    <label style="margin-top:12px">Starting XI<small>One name per line: goalkeeper first, then each line from defence to attack, left to right</small><textarea name="${k}.lineup" rows="6">${esc((s.lineup || []).join('\n'))}</textarea></label>
+    <label style="margin-top:12px">Shape note<input name="${k}.shapeNote" value="${esc(s.shapeNote || '')}"></label>
+    <label style="margin-top:12px">Summary<textarea name="${k}.summary" rows="5">${esc(s.summary || '')}</textarea></label>
+    </fieldset>`;
+  };
+  app.innerHTML = `
+    <div class="crumbs"><a href="#admin" id="back">Admin</a> / ${editing.m ? 'Edit match' : 'Add match'}</div>
+    <h1>${editing.m ? 'Edit match' : 'Add match'}</h1>
+    <datalist id="teamlist">${data.teams.map(t => `<option value="${esc(t.name)}">`).join('')}</datalist>
+    <form class="form" id="mf">
+      <fieldset><legend>Match</legend><div class="grid">
+        <label>Date<input name="date" type="date" value="${esc(m.date || '')}" required></label>
+        <label>Kick-off<input name="kickoff" type="time" value="${esc(m.kickoff || '')}"></label>
+        <label>Competition<input name="competition" value="${esc(m.competition || '')}"></label>
+        <label>Round<small>e.g. Matchday 18</small><input name="round" value="${esc(m.round || '')}"></label>
+        <label>Season<input name="season" value="${esc(m.season || '')}"></label>
+        <label>Stadium<input name="stadium" value="${esc(m.stadium || '')}"></label>
+        <label>City<input name="city" value="${esc(m.city || '')}"></label>
+        <label>Attendance<input name="attendance" type="number" min="0" value="${esc(m.attendance || '')}"></label>
+        <label>Referee<input name="referee" value="${esc(m.referee || '')}"></label>
+        <label>Type of analysis<select name="perspective">${PERSPECTIVES.map(p => `<option ${p === m.perspective ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+      </div></fieldset>
+      ${side('home', 'Home team')}
+      ${side('away', 'Away team')}
+      <fieldset><legend>Statistics (FotMob)</legend>
+        <div class="sgrid"><span class="h">Statistic</span><span class="h">Home</span><span class="h">Away</span>
+        ${STATS.map(([k, label, unit]) => `<span>${esc(label)}${unit ? ' (' + unit + ')' : ''}</span>
+          <input name="s.${k}.0" type="number" step="any" min="0" value="${esc(m.stats?.[k]?.[0] ?? '')}" aria-label="${esc(label)} home">
+          <input name="s.${k}.1" type="number" step="any" min="0" value="${esc(m.stats?.[k]?.[1] ?? '')}" aria-label="${esc(label)} away">`).join('')}
+        </div></fieldset>
+      <fieldset><legend>Analysis</legend>
+        <label>Key findings<small>One finding per line, 3 to 5 is best</small><textarea name="findings" rows="5">${esc((m.findings || []).join('\n'))}</textarea></label>
+        <label style="margin-top:12px">Video links<small>One per line: title | https://link</small><textarea name="videos" rows="3">${esc((m.videos || []).map(v => `${v.title} | ${v.url}`).join('\n'))}</textarea></label>
+        <label style="margin-top:12px">Notes<textarea name="notes" rows="3">${esc(m.notes || '')}</textarea></label>
+      </fieldset>
+      <p id="ferr" class="msg err" hidden></p>
+      <div class="actions"><button type="submit">Save match</button><button class="ghost" type="button" id="cancel">Cancel</button></div>
+    </form>`;
+  const back = () => { editing = null; location.hash === '#admin' ? viewAdmin() : (location.hash = 'admin') };
+  app.querySelector('#cancel').addEventListener('click', back);
+  app.querySelector('#back').addEventListener('click', e => { e.preventDefault(); back() });
+  app.querySelector('#mf').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    const err = app.querySelector('#ferr');
+    const teamId = name => {
+      name = name.trim();
+      const ex = data.teams.find(t => t.name.toLowerCase() === name.toLowerCase());
+      if (ex) return ex.id;
+      const t = { id: slug(name), name, short: name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase(), color: '#777777', color2: '#ffffff', summary: '' };
+      data.teams.push(t); return t.id;
+    };
+    if (f['home.team'].trim().toLowerCase() === f['away.team'].trim().toLowerCase()) { err.hidden = false; err.textContent = 'Home and away team must be different.'; return }
+    const sideOf = k => ({
+      team: teamId(f[k + '.team']), score: +f[k + '.score'], ht: f[k + '.ht'] === '' ? '' : +f[k + '.ht'],
+      formation: f[k + '.formation'].trim(), inPossession: f[k + '.inPossession'].trim(), outOfPossession: f[k + '.outOfPossession'].trim(),
+      lineup: f[k + '.lineup'].split('\n').map(s => s.trim()).filter(Boolean),
+      shapeNote: f[k + '.shapeNote'].trim(), summary: f[k + '.summary'].trim()
+    });
+    const home = sideOf('home'), away = sideOf('away');
+    const stats = {};
+    STATS.forEach(([k]) => { const a = f[`s.${k}.0`], b = f[`s.${k}.1`]; if (a !== '' || b !== '') stats[k] = [num(a), num(b)] });
+    const rec = {
+      id: editing.m?.id || `${f.date}-${home.team}-${away.team}`,
+      date: f.date, kickoff: f.kickoff, competition: f.competition.trim(), round: f.round.trim(), season: f.season.trim(),
+      stadium: f.stadium.trim(), city: f.city.trim(), attendance: f.attendance === '' ? '' : +f.attendance, referee: f.referee.trim(),
+      perspective: f.perspective, home, away, stats,
+      findings: f.findings.split('\n').map(s => s.trim()).filter(Boolean),
+      videos: f.videos.split('\n').map(s => s.trim()).filter(Boolean).map(l => { const i = l.lastIndexOf('|'); return i < 0 ? { title: l, url: l } : { title: l.slice(0, i).trim(), url: l.slice(i + 1).trim() } }),
+      notes: f.notes.trim()
+    };
+    if (!editing.m && data.matches.some(x => x.id === rec.id)) { err.hidden = false; err.textContent = 'This match is already on the site.'; return }
+    const i = data.matches.findIndex(x => x.id === rec.id);
+    if (i >= 0) data.matches[i] = rec; else data.matches.push(rec);
+    e.submitter && (e.submitter.disabled = true);
+    await persist(`${editing.m ? 'Update' : 'Add'} match ${rec.id}`);
+    editing = null; location.hash = 'match-' + rec.id;
+  });
+}
+
+function teamForm(t) {
+  app.innerHTML = `
+    <div class="crumbs"><a href="#admin" id="back">Admin</a> / Edit team</div>
+    <h1>${esc(t.name)}</h1>
+    <form class="form" id="tf"><fieldset><legend>Team</legend><div class="grid">
+      <label>Name<input name="name" value="${esc(t.name)}" required></label>
+      <label>Short name<small>3 letters</small><input name="short" value="${esc(t.short || '')}" maxlength="4"></label>
+      <label>Main colour<input name="color" type="color" value="${esc(t.color || '#777777')}"></label>
+      <label>Second colour<input name="color2" type="color" value="${esc(t.color2 || '#ffffff')}"></label>
+    </div>
+    <label style="margin-top:12px">Team summary<small>Shown on the team page once there are ${data.site.teamSummaryMin || 3} analysed matches</small><textarea name="summary" rows="8">${esc(t.summary || '')}</textarea></label>
+    </fieldset>
+    <div class="actions"><button type="submit">Save team</button><button class="ghost" type="button" id="cancel">Cancel</button></div></form>`;
+  const back = () => { editing = null; viewAdmin() };
+  app.querySelector('#cancel').addEventListener('click', back);
+  app.querySelector('#back').addEventListener('click', e => { e.preventDefault(); back() });
+  app.querySelector('#tf').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    const changed = (f.summary.trim() !== (t.summary || ''));
+    Object.assign(t, { name: f.name.trim(), short: f.short.trim().toUpperCase(), color: f.color, color2: f.color2, summary: f.summary.trim() });
+    if (changed) { const d = new Date(); t.summaryUpdated = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+    await persist('Update team ' + t.id);
+    editing = null; viewAdmin();
+  });
+}
+
+load();
+}
