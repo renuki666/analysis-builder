@@ -44,6 +44,8 @@ async function load() {
     app.innerHTML = '<p>Could not load data/matches.json.</p>'; return;
   }
   merge();
+  const pal = new URLSearchParams(location.search).get('palette') || base.site?.palette;
+  if (['green', 'blue', 'purple'].includes(pal)) document.documentElement.dataset.palette = pal;
   const n = base.site?.name || 'Match analysis';
   document.getElementById('brand').textContent = n;
   document.getElementById('foot-name').textContent = n;
@@ -55,9 +57,10 @@ async function load() {
 function route() {
   const h = location.hash.slice(1);
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on',
-    (a.dataset.nav === 'home' && (h === '' || h.startsWith('match-'))) || (a.dataset.nav === 'teams' && h.startsWith('team'))));
+    (a.dataset.nav === 'matches' && (h === 'matches' || h.startsWith('match-'))) || (a.dataset.nav === 'teams' && h.startsWith('team'))));
   if (h.startsWith('match-')) viewMatch(h.slice(6));
   else if (h === 'teams') viewTeams();
+  else if (h === 'matches') viewMatches();
   else if (h.startsWith('team-')) viewTeam(h.slice(5));
   else if (h === 'admin') viewAdmin();
   else if (h === 'import') viewImport();
@@ -72,42 +75,97 @@ function route() {
 addEventListener('hashchange', route);
 
 // ---------- home ----------
-let filt = { team: '', comp: '', q: '' };
-function viewHome() {
-  const comps = [...new Set(data.matches.map(m => m.competition).filter(Boolean))];
-  const teams = data.teams.filter(t => data.matches.some(m => m.home.team === t.id || m.away.team === t.id)).sort((a, b) => a.name.localeCompare(b.name));
-  document.title = data.site.name;
-  app.innerHTML = `
-    <h1>Analysed matches</h1>
-    <p class="lede">${esc(data.site.tagline || '')}</p>
-    <div class="filters">
-      <select id="f-team" aria-label="Team"><option value="">All teams</option>${teams.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select>
-      <select id="f-comp" aria-label="Competition"><option value="">All competitions</option>${comps.map(c => `<option>${esc(c)}</option>`).join('')}</select>
-      <input id="f-q" type="search" placeholder="Search" aria-label="Search">
-    </div>
-    <div class="list" id="list"></div>`;
-  const ft = app.querySelector('#f-team'), fc = app.querySelector('#f-comp'), fq = app.querySelector('#f-q');
-  ft.value = filt.team; fc.value = filt.comp; fq.value = filt.q;
-  const draw = () => {
-    filt = { team: ft.value, comp: fc.value, q: fq.value.trim().toLowerCase() };
-    const ms = data.matches.filter(m =>
-      (!filt.team || m.home.team === filt.team || m.away.team === filt.team) &&
-      (!filt.comp || m.competition === filt.comp) &&
-      (!filt.q || [team(m.home.team).name, team(m.away.team).name, m.stadium, m.round, m.competition].join(' ').toLowerCase().includes(filt.q)));
-    app.querySelector('#list').innerHTML = ms.length ? ms.map(rowHtml).join('') : '<p class="muted" style="padding:16px 4px">No matches yet.</p>';
-  };
-  [ft, fc].forEach(e => e.addEventListener('change', draw)); fq.addEventListener('input', draw);
-  draw();
+function searchIndex(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return { teams: [], matches: [] };
+  const used = data.teams.filter(t => teamMatches(t.id).length);
+  const teams = used.filter(t => [t.name, t.short].join(' ').toLowerCase().includes(q)).slice(0, 6);
+  const matches = data.matches.filter(m => [team(m.home.team).name, team(m.away.team).name, m.round, m.competition, m.stadium, m.date, fmtDate(m.date)].join(' ').toLowerCase().includes(q)).slice(0, 8);
+  return { teams, matches };
 }
-function rowHtml(m) {
-  const h = team(m.home.team), a = team(m.away.team);
-  return `<a class="row" href="#match-${esc(m.id)}">
-    <span class="date">${esc(fmtDate(m.date))}</span>
-    <span class="t r">${esc(h.name)} ${dot(h)}</span>
-    <span class="sc">${esc(m.home.score)} – ${esc(m.away.score)}</span>
-    <span class="t">${dot(a)} ${esc(a.name)}</span>
-    <span class="tag">${esc([m.competition, m.round].filter(Boolean).join(', '))}${m.perspective ? `<br>${esc(m.perspective)}` : ''}</span>
-  </a>`;
+function matchLabel(m) { return `${team(m.home.team).name} ${m.home.score}–${m.away.score} ${team(m.away.team).name}` }
+function viewHome() {
+  document.title = data.site.name;
+  const nt = data.teams.filter(t => teamMatches(t.id).length).length;
+  app.innerHTML = `
+    <div class="hero">
+      <h1>${esc(data.site.name)}</h1>
+      <p class="muted">${esc(data.site.tagline || '')}</p>
+      <form class="bigsearch" id="hs" role="search" autocomplete="off">
+        <input id="q" type="search" placeholder="Search matches or teams" aria-label="Search matches or teams" aria-controls="sr">
+        <button type="submit">Search</button>
+        <div class="sr" id="sr" hidden></div>
+      </form>
+      <p class="homelinks"><a class="btn" href="#matches">Matches <span>${data.matches.length}</span></a><a class="btn" href="#teams">Teams <span>${nt}</span></a></p>
+    </div>`;
+  const q = app.querySelector('#q'), sr = app.querySelector('#sr');
+  const draw = () => {
+    const r = searchIndex(q.value);
+    if (!q.value.trim()) { sr.hidden = true; return }
+    sr.hidden = false;
+    sr.innerHTML = (r.teams.length ? `<div class="srh">Teams</div>${r.teams.map(t => `<a href="#team-${esc(t.id)}">${dot(t)} ${esc(t.name)} <span class="muted">${teamMatches(t.id).length} matches</span></a>`).join('')}` : '')
+      + (r.matches.length ? `<div class="srh">Matches</div>${r.matches.map(m => `<a href="#match-${esc(m.id)}">${esc(matchLabel(m))} <span class="muted">${esc(fmtDate(m.date))}</span></a>`).join('')}` : '')
+      + (!r.teams.length && !r.matches.length ? `<p class="muted">Nothing found for “${esc(q.value)}”.</p>` : '');
+  };
+  q.addEventListener('input', draw);
+  app.querySelector('#hs').addEventListener('submit', e => {
+    e.preventDefault();
+    const first = sr.querySelector('a');
+    if (first) location.hash = first.getAttribute('href').slice(1); else { mfilt.q = q.value; location.hash = 'matches' }
+  });
+  q.focus();
+}
+
+// ---------- matches table ----------
+let mfilt = { q: '', team: '', season: '', type: '', sort: 'date', dir: -1, page: 0 };
+const PAGE = 25;
+function matchTable(ms, opts = {}) {
+  const cols = [['date', 'Date'], ['home', 'Home', 'r'], ['score', 'Score', 'c'], ['away', 'Away'], ['round', 'Round'], ['type', 'Type']];
+  return `<div class="tablewrap scroll"><table class="tbl">
+    <thead><tr>${cols.map(([k, l, al]) => opts.sortable ? `<th class="${al || ''}"><button type="button" class="sortb${mfilt.sort === k ? ' on' : ''}" data-sort="${k}">${l}${mfilt.sort === k ? (mfilt.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>` : `<th class="${al || ''}">${l}</th>`).join('')}</tr></thead>
+    <tbody>${ms.map(m => { const h = team(m.home.team), a = team(m.away.team); return `<tr>
+      <td class="nowrap">${esc(fmtDate(m.date))}</td>
+      <td class="r"><a href="#team-${esc(h.id)}">${esc(h.name)}</a></td>
+      <td class="c"><a class="scorelink" href="#match-${esc(m.id)}">${esc(m.home.score)}–${esc(m.away.score)}</a></td>
+      <td><a href="#team-${esc(a.id)}">${esc(a.name)}</a></td>
+      <td class="muted">${esc(m.round || '')}</td>
+      <td class="muted">${esc(m.perspective || '')}</td></tr>` }).join('') || `<tr><td colspan="6" class="muted">No matches found.</td></tr>`}</tbody></table></div>`;
+}
+function viewMatches() {
+  document.title = 'Matches · ' + data.site.name;
+  const seasons = [...new Set(data.matches.map(m => m.season).filter(Boolean))].sort().reverse();
+  const teams = data.teams.filter(t => teamMatches(t.id).length).sort((a, b) => a.name.localeCompare(b.name));
+  app.innerHTML = `
+    <div class="crumbs"><a href="#">Home</a> / Matches</div>
+    <h1>Matches</h1>
+    <div class="filters">
+      <input id="f-q" type="search" placeholder="Search" aria-label="Search matches">
+      <select id="f-team" aria-label="Team"><option value="">All teams</option>${teams.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select>
+      <select id="f-season" aria-label="Season"><option value="">All seasons</option>${seasons.map(s => `<option>${esc(s)}</option>`).join('')}</select>
+      <select id="f-type" aria-label="Type of analysis"><option value="">All types</option>${PERSPECTIVES.map(p => `<option>${esc(p)}</option>`).join('')}</select>
+    </div>
+    <div id="mt"></div>`;
+  const el = id => app.querySelector(id);
+  el('#f-q').value = mfilt.q; el('#f-team').value = mfilt.team; el('#f-season').value = mfilt.season; el('#f-type').value = mfilt.type;
+  const key = (m, k) => k === 'home' ? team(m.home.team).name : k === 'away' ? team(m.away.team).name : k === 'score' ? (+m.home.score || 0) + (+m.away.score || 0)
+    : k === 'round' ? (parseInt(String(m.round).replace(/\D+/g, '')) || 0) : k === 'type' ? (m.perspective || '') : (m.date || '');
+  const draw = () => {
+    const q = mfilt.q.trim().toLowerCase();
+    let ms = data.matches.filter(m => (!mfilt.team || m.home.team === mfilt.team || m.away.team === mfilt.team) && (!mfilt.season || m.season === mfilt.season) && (!mfilt.type || m.perspective === mfilt.type)
+      && (!q || [team(m.home.team).name, team(m.away.team).name, m.round, m.stadium, m.competition].join(' ').toLowerCase().includes(q)));
+    ms.sort((a, b) => { const x = key(a, mfilt.sort), y = key(b, mfilt.sort); return (x > y ? 1 : x < y ? -1 : 0) * mfilt.dir });
+    const pages = Math.max(1, Math.ceil(ms.length / PAGE)); mfilt.page = Math.min(mfilt.page, pages - 1);
+    el('#mt').innerHTML = `<p class="muted small">${ms.length} ${ms.length === 1 ? 'match' : 'matches'}</p>` + matchTable(ms.slice(mfilt.page * PAGE, (mfilt.page + 1) * PAGE), { sortable: true })
+      + (pages > 1 ? `<div class="pager">${Array.from({ length: pages }, (_, i) => `<button type="button" class="${i === mfilt.page ? 'on' : 'ghost'}" data-page="${i}">${i + 1}</button>`).join('')}</div>` : '');
+  };
+  const upd = () => { mfilt.q = el('#f-q').value; mfilt.team = el('#f-team').value; mfilt.season = el('#f-season').value; mfilt.type = el('#f-type').value; mfilt.page = 0; draw() };
+  ['#f-team', '#f-season', '#f-type'].forEach(s => el(s).addEventListener('change', upd)); el('#f-q').addEventListener('input', upd);
+  el('#mt').addEventListener('click', e => {
+    const s = e.target.closest('[data-sort]'), p = e.target.closest('[data-page]');
+    if (s) { if (mfilt.sort === s.dataset.sort) mfilt.dir *= -1; else { mfilt.sort = s.dataset.sort; mfilt.dir = s.dataset.sort === 'date' ? -1 : 1 } draw() }
+    if (p) { mfilt.page = +p.dataset.page; draw() }
+  });
+  draw();
 }
 
 // ---------- match ----------
@@ -150,7 +208,7 @@ function viewMatch(id) {
     </section>`;
   app.innerHTML = `
     ${flash ? `<p class="msg ${flash[0]}" style="margin-top:16px">${esc(flash[1])}</p>` : ''}
-    <div class="crumbs"><a href="#">Matches</a> / ${esc([m.competition, m.round].filter(Boolean).join(', ') || 'Match')}</div>
+    <div class="crumbs"><a href="#matches">Matches</a> / ${esc([m.competition, m.round].filter(Boolean).join(', ') || 'Match')}</div>
     <div class="mhead">
       <h1 class="mtitle">
         <a href="#team-${esc(h.id)}"><i class="sw" style="--c1:${esc(hc)}"></i>${esc(h.name)}</a>
@@ -229,8 +287,8 @@ function vPitchSvg(side, view, c) {
   const names = view === 'formation';
   for (const p of ps) {
     s += `<circle cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="2.6" fill="${esc(c)}" stroke="var(--paper)" stroke-width=".5"/>`;
-    if (names && p.shirt) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 0.95).toFixed(2)}" text-anchor="middle" font-size="2.6" font-family="Archivo, sans-serif" font-weight="700" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width=".3" paint-order="stroke">${esc(p.shirt)}</text>`;
-    if (names && p.name) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 5.6).toFixed(2)}" text-anchor="middle" font-size="2.35" font-family="Archivo, sans-serif" font-weight="600" fill="var(--ink)">${esc(p.name)}</text>`;
+    if (names && p.shirt) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 0.95).toFixed(2)}" text-anchor="middle" font-size="2.6" font-family="Helvetica, Arial, sans-serif" font-weight="700" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width=".3" paint-order="stroke">${esc(p.shirt)}</text>`;
+    if (names && p.name) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 5.6).toFixed(2)}" text-anchor="middle" font-size="2.35" font-family="Helvetica, Arial, sans-serif" font-weight="600" fill="var(--ink)">${esc(p.name)}</text>`;
   }
   return s;
 }
@@ -239,9 +297,10 @@ function linesOf(f) { return String(f || '').split('-').map(Number).filter(n => 
 function teamMatches(id) { return data.matches.filter(m => m.home.team === id || m.away.team === id) }
 function viewTeams() {
   document.title = 'Teams · ' + data.site.name;
-  const ts = data.teams.map(t => ({ t, n: teamMatches(t.id).length })).filter(x => x.n).sort((a, b) => b.n - a.n || a.t.name.localeCompare(b.t.name));
-  app.innerHTML = `<h1>Teams</h1><p class="muted">Every team that appears in an analysed match.</p>
-    <div class="tgrid">${ts.map(({ t, n }) => `<a class="tcard" href="#team-${esc(t.id)}" style="--c1:${esc(t.color)}"><b>${esc(t.name)}</b><span class="muted">${n} ${n === 1 ? 'match' : 'matches'}</span></a>`).join('')}</div>`;
+  const ts = data.teams.map(t => { const ms = teamMatches(t.id); return { t, n: ms.length, last: ms.map(m => m.date).sort().pop() } }).filter(x => x.n).sort((a, b) => b.n - a.n || a.t.name.localeCompare(b.t.name));
+  app.innerHTML = `<div class="crumbs"><a href="#">Home</a> / Teams</div><h1>Teams</h1>
+    <div class="tablewrap scroll"><table class="tbl"><thead><tr><th>Team</th><th class="num">Matches analysed</th><th>Last match</th><th>Team summary</th></tr></thead>
+    <tbody>${ts.map(({ t, n, last }) => `<tr><td><a href="#team-${esc(t.id)}">${dot(t)} ${esc(t.name)}</a></td><td class="num">${n}</td><td class="nowrap">${esc(fmtDate(last))}</td><td class="muted">${t.summary ? 'Written' : n >= (data.site.teamSummaryMin || 3) ? 'Not written yet' : `After ${data.site.teamSummaryMin || 3} matches`}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No teams yet.</td></tr>'}</tbody></table></div>`;
 }
 function viewTeam(id) {
   const t = data.teams.find(x => x.id === id);
@@ -269,11 +328,11 @@ function viewTeam(id) {
     </div>
     <h2>How they play</h2>${summary}
     <h2>Analysed matches</h2>
-    <div class="list">${persp.map(({ m }) => rowHtml(m)).join('')}</div>
+    ${matchTable(persp.map(({ m }) => m))}
     <h2>Match by match</h2>
     ${persp.map(({ m, op, me }) => `<div class="card" style="--c1:${esc(t.color)};margin-bottom:22px"><h3><a href="#match-${esc(m.id)}">${esc(fmtDate(m.date))} vs ${esc(team(op.team).name)}, ${esc(me.score)}–${esc(op.score)}</a></h3><p>${esc(me.summary || 'No summary for this match.')}</p></div>`).join('')}
     <h2>Average statistics</h2>
-    <div class="tablewrap scroll"><table><thead><tr><th>Statistic</th><th class="num">${esc(t.short || t.name)}</th><th class="num">Opponents</th></tr></thead>
+    <div class="tablewrap scroll"><table class="tbl"><thead><tr><th>Statistic</th><th class="num">${esc(t.short || t.name)}</th><th class="num">Opponents</th></tr></thead>
       <tbody>${STATS.map(([k, label, unit]) => `<tr><td>${esc(label)}</td><td class="num">${fmt(avg(k, true), k)}${avg(k, true) != null ? unit : ''}</td><td class="num">${fmt(avg(k, false), k)}${avg(k, false) != null ? unit : ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
