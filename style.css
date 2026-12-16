@@ -168,3 +168,9 @@ label small{font-weight:400;color:var(--muted)}
 #seg{margin-top:26px}
 @media(max-width:980px){.board3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.board3 .mid{grid-column:1/-1;order:3}}
 @media(max-width:640px){.board3{grid-template-columns:minmax(0,1fr)}.board3 .mid{order:0}}
+
+.mhead{justify-content:center;text-align:center}
+.mhead .mtitle{justify-content:center}
+.mhead + .ht{text-align:center}
+.mhead ~ .facts{text-align:center}
+.mhead ~ #seg{display:flex;width:max-content;max-width:100%;margin-inline:auto}

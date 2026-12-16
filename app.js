@@ -157,7 +157,6 @@ function viewMatch(id) {
         <span class="res">${esc(m.home.score)}–${esc(m.away.score)}</span>
         <a href="#team-${esc(a.id)}"><i class="sw" style="--c1:${esc(ac)}"></i>${esc(a.name)}</a>
       </h1>
-      <a class="btn ghost editbtn" href="#edit-${esc(m.id)}">Edit analysis</a>
     </div>
     <p class="ht">${m.home.ht != null && m.home.ht !== '' ? `Half time ${esc(m.home.ht)}–${esc(m.away.ht)}. ` : ''}${esc(m.perspective || '')}</p>
     <dl class="facts">${facts.map(f => `<div><dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>
@@ -184,7 +183,8 @@ function viewMatch(id) {
       ${teamCol(a, m.away, ac, 'away')}
     </div>
 
-    <section class="kf"><h2>Key findings</h2>${m.findings?.length ? `<ul class="findings">${m.findings.map(f => `<li><span><mark>${esc(f)}</mark></span></li>`).join('')}</ul>` : `<p class="pending">No key findings yet. <a href="#edit-${esc(m.id)}">Add key findings</a></p>`}</section>
+    ${canWrite || m.findings?.length ? `<section class="kf"><h2>Key findings</h2>${m.findings?.length ? `<ul class="findings">${m.findings.map(f => `<li><span><mark>${esc(f)}</mark></span></li>`).join('')}</ul>` : ''}
+      ${canWrite ? `<div class="notebox"><label for="n-findings">Edit key findings, one per line</label><textarea id="n-findings" data-note="findings" rows="4">${esc((m.findings || []).join('\n'))}</textarea><div class="actions"><button type="button" class="ghost" data-save="findings">Save key findings</button><span class="muted small" data-st="findings"></span></div></div>` : ''}</section>` : ''}
     ${canWrite ? `<h2>Match notes</h2>${noteBox('match', 'Notes on the whole match', m.notes)}` : (m.notes ? `<h2>Match notes</h2><p class="notes">${esc(m.notes)}</p>` : '')}
     ${m.videos?.length ? `<h2>Video</h2><div class="links">${m.videos.map(v => `<a href="${esc(/^https?:\/\//.test(v.url) ? v.url : '#')}" target="_blank" rel="noopener">${esc(v.title || v.url)}</a>`).join('')}</div>` : ''}
     ${m.source?.url ? `<p class="muted small" style="margin-top:32px">Match data and line-ups: <a href="${esc(/^https:\/\/www\.fotmob\.com\//.test(m.source.url) ? m.source.url : '#')}" target="_blank" rel="noopener">FotMob</a>.</p>` : ''}
@@ -202,10 +202,11 @@ function viewMatch(id) {
   show('formation');
   app.querySelectorAll('[data-save]').forEach(b => b.addEventListener('click', async () => {
     const k = b.dataset.save, val = app.querySelector(`[data-note="${k}"]`).value.trim(), st = app.querySelector(`[data-st="${k}"]`);
-    if (k === 'match') m.notes = val; else m[k].notes = val;
+    if (k === 'match') m.notes = val; else if (k === 'findings') m.findings = val.split('\n').map(s => s.trim()).filter(Boolean); else m[k].notes = val;
     b.disabled = true; st.textContent = 'Saving…';
     await persist(`Update notes: ${h.name} – ${a.name}`);
-    st.textContent = flash ? flash[1] : ''; flash = null; b.disabled = false;
+    const msg = flash ? flash[1] : ''; flash = null; b.disabled = false;
+    if (k === 'findings') { viewMatch(m.id); const s2 = app.querySelector('[data-st="findings"]'); if (s2) s2.textContent = msg } else st.textContent = msg;
   }));
 }
 function vPitchSvg(side, view, c) {
