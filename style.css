@@ -145,3 +145,5 @@ label small{font-weight:400;color:var(--muted)}
 .steps{padding-inline-start:1.4em;max-width:760px}
 .steps li{padding:8px 0 8px 6px;font-size:17px}
 .steps li::marker{font-weight:700}
+.editbtn{margin:8px 0 14px;min-height:40px;padding:8px 14px}
+.notes,.card p,.findings mark{white-space:pre-line}

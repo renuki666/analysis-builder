@@ -62,6 +62,10 @@ function route() {
   else if (h === 'admin') viewAdmin();
   else if (h === 'import') viewImport();
   else if (h === 'add-match') { editing = { kind: 'match', m: null }; viewAdmin() }
+  else if (h.startsWith('edit-')) {
+    const m = data.matches.find(x => x.id === h.slice(5));
+    if (m) { editing = { kind: 'match', m, from: m.id }; viewForm() } else viewHome();
+  }
   else viewHome();
   window.scrollTo(0, 0);
 }
@@ -138,10 +142,11 @@ function viewMatch(id) {
       <span class="res">${esc(m.home.score)}–${esc(m.away.score)}</span>
       <a href="#team-${esc(a.id)}"><i class="sw" style="--c1:${esc(ac)}"></i>${esc(a.name)}</a>
     </h1>
+    <a class="btn ghost editbtn" href="#edit-${esc(m.id)}">Edit analysis</a>
     ${m.home.ht != null && m.home.ht !== '' ? `<p class="ht">Half time ${esc(m.home.ht)}–${esc(m.away.ht)}</p>` : ''}
     <dl class="facts">${facts.map(f => `<div><dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>
 
-    ${m.findings?.length ? `<section class="kf"><h2>Key findings</h2><ul class="findings">${m.findings.map(f => `<li><span><mark>${esc(f)}</mark></span></li>`).join('')}</ul></section>` : ''}
+    <section class="kf"><h2>Key findings</h2>${m.findings?.length ? `<ul class="findings">${m.findings.map(f => `<li><span><mark>${esc(f)}</mark></span></li>`).join('')}</ul>` : `<p class="pending">No key findings yet. <a href="#edit-${esc(m.id)}">Add key findings</a></p>`}</section>
 
     <h2>Shapes</h2>
     <div class="seg" id="seg">
@@ -157,7 +162,7 @@ function viewMatch(id) {
     <div class="two">
       ${[[h, m.home, hc], [a, m.away, ac]].map(([t, s, c]) => `
         <div class="card" style="--c1:${esc(c)}"><h3><i class="sw"></i>${esc(t.name)}</h3>
-          <p>${esc(s.summary || 'No summary yet.')}</p>
+          ${s.summary ? `<p>${esc(s.summary)}</p>` : `<p class="muted">No summary yet. <a href="#edit-${esc(m.id)}">Write a summary</a></p>`}
           ${s.shapeNote ? `<p class="muted small">${esc(s.shapeNote)}</p>` : ''}
         </div>`).join('')}
     </div>
@@ -175,7 +180,7 @@ function viewMatch(id) {
     </div>` : ''}
 
     ${m.videos?.length ? `<h2>Video</h2><div class="links">${m.videos.map(v => `<a href="${esc(/^https?:\/\//.test(v.url) ? v.url : '#')}" target="_blank" rel="noopener">${esc(v.title || v.url)}</a>`).join('')}</div>` : ''}
-    ${m.notes ? `<h2>Notes</h2><p>${esc(m.notes)}</p>` : ''}
+    <h2>Notes</h2>${m.notes ? `<p class="notes">${esc(m.notes)}</p>` : `<p class="muted">No notes yet. <a href="#edit-${esc(m.id)}">Add notes</a></p>`}
     ${m.source?.url ? `<p class="muted small" style="margin-top:32px">Match data and line-ups: <a href="${esc(/^https:\/\/www\.fotmob\.com\//.test(m.source.url) ? m.source.url : '#')}" target="_blank" rel="noopener">FotMob</a>.</p>` : ''}
   `;
   flash = null;
@@ -299,7 +304,7 @@ async function persist(msg) {
     return;
   }
   store.set(LOCAL_KEY, cleanData());
-  flash = ['ok', 'Saved in this browser only. Connect GitHub below to publish it to the site.'];
+  flash = ['ok', 'Saved in this browser only. To publish it, connect GitHub on the Admin page (link at the bottom).'];
 }
 
 function viewAdmin() {
@@ -379,8 +384,8 @@ function viewForm() {
   const srcName = m.source?.name || 'FotMob';
   const dataLine = imported ? `${esc(tn(m.home.team))} ${esc(m.home.score)}–${esc(m.away.score)} ${esc(tn(m.away.team))}, ${esc(fmtDate(m.date))}, ${esc([m.competition, m.round].filter(Boolean).join(', '))}. Stats and line-ups included.` : '';
   app.innerHTML = `
-    <div class="crumbs"><a href="#admin" id="back">Admin</a> / ${isNew ? 'Add match' : 'Edit match'}</div>
-    <h1>${isNew ? 'Add match' : 'Edit match'}</h1>
+    <div class="crumbs"><a href="${editing.from ? '#match-' + esc(editing.from) : '#admin'}" id="back">${editing.from ? 'Back to match' : 'Admin'}</a> / ${isNew ? 'Add match' : 'Edit analysis'}</div>
+    <h1>${isNew ? 'Add match' : `Edit analysis: ${esc(team(m.home.team).name)} ${esc(m.home.score)}–${esc(m.away.score)} ${esc(team(m.away.team).name)}`}</h1>
     ${imported || !isNew ? '' : `<p class="msg">Open the match on FotMob and press the <b>Send to Renuki</b> bookmark: everything but your own notes is filled in for you. <a href="#import">Set it up</a></p>`}
     <datalist id="teamlist">${data.teams.map(t => `<option value="${esc(t.name)}">`).join('')}</datalist>
     <form class="form" id="mf">
@@ -419,7 +424,8 @@ function viewForm() {
       <div class="actions"><button type="submit">Save match</button><button class="ghost" type="button" id="cancel">Cancel</button></div>
     </form>`;
   app.querySelector('#mf').addEventListener('invalid', e => { const d = e.target.closest('details'); if (d) d.open = true }, true);
-  const back = () => { editing = null; location.hash === '#admin' ? viewAdmin() : (location.hash = 'admin') };
+  const from = editing.from;
+  const back = () => { editing = null; if (from) location.hash = 'match-' + from; else location.hash === '#admin' ? viewAdmin() : (location.hash = 'admin') };
   app.querySelector('#cancel').addEventListener('click', back);
   app.querySelector('#back').addEventListener('click', e => { e.preventDefault(); back() });
   app.querySelector('#mf').addEventListener('submit', async e => {
