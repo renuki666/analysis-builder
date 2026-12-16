@@ -114,8 +114,9 @@ function rowHtml(m) {
 function colorPair(h, a) {
   const hex = c => { const v = String(c || '#888').replace('#', ''); return [0, 2, 4].map(i => parseInt(v.substr(i, 2), 16) || 0) };
   const d = (x, y) => Math.hypot(...hex(x).map((v, i) => v - hex(y)[i]));
-  let hc = h.color, ac = a.color;
-  if (d(hc, ac) < 90) ac = d(hc, a.color2) > 90 ? a.color2 : '#1a62c8';
+  const light = c => { const [r, g, b] = hex(c); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.85 };
+  const hc = [h.color, h.color2, '#15233B'].find(c => c && !light(c));
+  const ac = [a.color, a.color2, '#1a62c8', '#5B6474'].find(c => c && !light(c) && d(c, hc) > 90);
   return [hc, ac];
 }
 function viewMatch(id) {
@@ -128,109 +129,111 @@ function viewMatch(id) {
   document.title = `${h.name} ${m.home.score}–${m.away.score} ${a.name} · ${data.site.name}`;
   const facts = [
     ['Date', [fmtDate(m.date), m.kickoff].filter(Boolean).join(', ')],
-    ['Competition', [m.competition, m.round].filter(Boolean).join(', ')],
-    ['Season', m.season], ['Stadium', [m.stadium, m.city].filter(Boolean).join(', ')],
+    ['Stadium', [m.stadium, m.city].filter(Boolean).join(', ')],
     ['Attendance', m.attendance ? Number(m.attendance).toLocaleString('en-GB') : ''],
-    ['Referee', m.referee], ['Analysis', m.perspective]
+    ['Referee', m.referee], ['Season', m.season]
   ].filter(f => f[1]);
   const stats = STATS.filter(([k]) => m.stats && m.stats[k] && (num(m.stats[k][0]) != null || num(m.stats[k][1]) != null));
+  const canWrite = !!gh().token;
+  const noteBox = (key, label, val) => canWrite
+    ? `<div class="notebox"><label for="n-${key}">${esc(label)}</label>
+        <textarea id="n-${key}" data-note="${key}" rows="5" placeholder="Write anything here. It saves when you press Save notes.">${esc(val || '')}</textarea>
+        <div class="actions"><button type="button" class="ghost" data-save="${key}">Save notes</button><span class="muted small" data-st="${key}"></span></div></div>`
+    : (val ? `<div class="notebox"><h4>${esc(label)}</h4><p class="notes">${esc(val)}</p></div>` : '');
+  const teamCol = (t, s, c, key) => `
+    <section class="tcol" style="--c1:${esc(c)}">
+      <h2 class="colhead"><i class="sw"></i><a href="#team-${esc(t.id)}">${esc(t.name)}</a> <span class="shape" data-shape="${key}"></span></h2>
+      <div class="vpitch"><svg data-pitch="${key}" viewBox="0 0 68 105" role="img" aria-label="${esc(t.name)} shape"></svg></div>
+      ${s.shapeNote ? `<p class="muted small">${esc(s.shapeNote)}</p>` : ''}
+      ${s.summary ? `<div class="sum"><h4>Summary</h4><p>${esc(s.summary)}</p></div>` : ''}
+      ${noteBox(key, 'Notes on ' + t.name, s.notes)}
+    </section>`;
   app.innerHTML = `
     ${flash ? `<p class="msg ${flash[0]}" style="margin-top:16px">${esc(flash[1])}</p>` : ''}
     <div class="crumbs"><a href="#">Matches</a> / ${esc([m.competition, m.round].filter(Boolean).join(', ') || 'Match')}</div>
-    <h1 class="mtitle">
-      <a href="#team-${esc(h.id)}"><i class="sw" style="--c1:${esc(hc)}"></i>${esc(h.name)}</a>
-      <span class="res">${esc(m.home.score)}–${esc(m.away.score)}</span>
-      <a href="#team-${esc(a.id)}"><i class="sw" style="--c1:${esc(ac)}"></i>${esc(a.name)}</a>
-    </h1>
-    <a class="btn ghost editbtn" href="#edit-${esc(m.id)}">Edit analysis</a>
-    ${m.home.ht != null && m.home.ht !== '' ? `<p class="ht">Half time ${esc(m.home.ht)}–${esc(m.away.ht)}</p>` : ''}
+    <div class="mhead">
+      <h1 class="mtitle">
+        <a href="#team-${esc(h.id)}"><i class="sw" style="--c1:${esc(hc)}"></i>${esc(h.name)}</a>
+        <span class="res">${esc(m.home.score)}–${esc(m.away.score)}</span>
+        <a href="#team-${esc(a.id)}"><i class="sw" style="--c1:${esc(ac)}"></i>${esc(a.name)}</a>
+      </h1>
+      <a class="btn ghost editbtn" href="#edit-${esc(m.id)}">Edit analysis</a>
+    </div>
+    <p class="ht">${m.home.ht != null && m.home.ht !== '' ? `Half time ${esc(m.home.ht)}–${esc(m.away.ht)}. ` : ''}${esc(m.perspective || '')}</p>
     <dl class="facts">${facts.map(f => `<div><dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>
 
+    <div class="seg" id="seg" role="group" aria-label="Shape shown">
+      <button data-v="formation" class="on" type="button">Line-up</button>
+      <button data-v="inPossession" type="button">In possession</button>
+      <button data-v="outOfPossession" type="button">Out of possession</button>
+    </div>
+    <div class="board3">
+      ${teamCol(h, m.home, hc, 'home')}
+      <section class="mid">
+        <h2 class="colhead">Match statistics</h2>
+        ${stats.length ? `<div class="stats">
+          <div class="st"><b>${esc(h.short || h.name)}</b><span></span><b class="n r">${esc(a.short || a.name)}</b></div>
+          ${stats.map(([k, label, unit]) => {
+            const [x, y] = m.stats[k].map(v => num(v) ?? 0), t = x + y || 1;
+            return `<div class="st"><span class="n">${esc(x)}${unit}</span>
+              <div><div class="lab">${esc(label)}</div><div class="bars"><i class="h" style="width:${x / t * 100}%"></i><i class="a" style="width:${y / t * 100}%"></i></div></div>
+              <span class="n r">${esc(y)}${unit}</span></div>`
+          }).join('')}
+        </div>` : '<p class="muted">No statistics yet.</p>'}
+      </section>
+      ${teamCol(a, m.away, ac, 'away')}
+    </div>
+
     <section class="kf"><h2>Key findings</h2>${m.findings?.length ? `<ul class="findings">${m.findings.map(f => `<li><span><mark>${esc(f)}</mark></span></li>`).join('')}</ul>` : `<p class="pending">No key findings yet. <a href="#edit-${esc(m.id)}">Add key findings</a></p>`}</section>
-
-    <h2>Shapes</h2>
-    <div class="seg" id="seg">
-      <button data-v="formation" class="on">Line-up</button>
-      <button data-v="inPossession">In possession</button>
-      <button data-v="outOfPossession">Out of possession</button>
-    </div>
-    <div class="pitchbox"><svg id="pitch" viewBox="0 0 105 68" role="img" aria-label="Team shapes on a pitch"></svg></div>
-    <div class="shapes" id="shapes"></div>
-
-
-    <h2>Team summaries</h2>
-    <div class="two">
-      ${[[h, m.home, hc], [a, m.away, ac]].map(([t, s, c]) => `
-        <div class="card" style="--c1:${esc(c)}"><h3><i class="sw"></i>${esc(t.name)}</h3>
-          ${s.summary ? `<p>${esc(s.summary)}</p>` : `<p class="muted">No summary yet. <a href="#edit-${esc(m.id)}">Write a summary</a></p>`}
-          ${s.shapeNote ? `<p class="muted small">${esc(s.shapeNote)}</p>` : ''}
-        </div>`).join('')}
-    </div>
-
-    ${stats.length ? `<h2>Match statistics</h2>
-    <div class="stats">
-      <div class="st"><b>${esc(h.short || h.name)}</b><span></span><b class="n r">${esc(a.short || a.name)}</b></div>
-      ${stats.map(([k, label, unit]) => {
-        const [x, y] = m.stats[k].map(v => num(v) ?? 0), t = x + y || 1;
-        return `<div class="st"><span class="n">${esc(x)}${unit}</span>
-          <div><div class="lab">${esc(label)}</div><div class="bars"><i class="h" style="width:${x / t * 100}%"></i><i class="a" style="width:${y / t * 100}%"></i></div></div>
-          <span class="n r">${esc(y)}${unit}</span></div>`
-      }).join('')}
-      <p class="muted small">Source: FotMob.</p>
-    </div>` : ''}
-
+    ${canWrite ? `<h2>Match notes</h2>${noteBox('match', 'Notes on the whole match', m.notes)}` : (m.notes ? `<h2>Match notes</h2><p class="notes">${esc(m.notes)}</p>` : '')}
     ${m.videos?.length ? `<h2>Video</h2><div class="links">${m.videos.map(v => `<a href="${esc(/^https?:\/\//.test(v.url) ? v.url : '#')}" target="_blank" rel="noopener">${esc(v.title || v.url)}</a>`).join('')}</div>` : ''}
-    <h2>Notes</h2>${m.notes ? `<p class="notes">${esc(m.notes)}</p>` : `<p class="muted">No notes yet. <a href="#edit-${esc(m.id)}">Add notes</a></p>`}
     ${m.source?.url ? `<p class="muted small" style="margin-top:32px">Match data and line-ups: <a href="${esc(/^https:\/\/www\.fotmob\.com\//.test(m.source.url) ? m.source.url : '#')}" target="_blank" rel="noopener">FotMob</a>.</p>` : ''}
   `;
   flash = null;
   const seg = app.querySelector('#seg');
   const show = v => {
     seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-    app.querySelector('#pitch').innerHTML = pitchSvg(m, v, hc, ac);
-    const lab = s => s[v] || s.formation || '–';
-    app.querySelector('#shapes').innerHTML = `<span><b>${esc(h.name)}</b> ${esc(lab(m.home))}</span><span class="r"><b>${esc(a.name)}</b> ${esc(lab(m.away))}</span>`;
+    [['home', m.home, hc], ['away', m.away, ac]].forEach(([k, s, c]) => {
+      app.querySelector(`[data-pitch="${k}"]`).innerHTML = vPitchSvg(s, v, c);
+      app.querySelector(`[data-shape="${k}"]`).textContent = s[v] || s.formation || '';
+    });
   };
   seg.addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.v) });
   show('formation');
+  app.querySelectorAll('[data-save]').forEach(b => b.addEventListener('click', async () => {
+    const k = b.dataset.save, val = app.querySelector(`[data-note="${k}"]`).value.trim(), st = app.querySelector(`[data-st="${k}"]`);
+    if (k === 'match') m.notes = val; else m[k].notes = val;
+    b.disabled = true; st.textContent = 'Saving…';
+    await persist(`Update notes: ${h.name} – ${a.name}`);
+    st.textContent = flash ? flash[1] : ''; flash = null; b.disabled = false;
+  }));
 }
-function linesOf(f) { return String(f || '').split('-').map(Number).filter(n => n > 0) }
-function sidePlayers(side, view, isHome) {
+function vPitchSvg(side, view, c) {
+  const L = 'fill="none" stroke="var(--pitchline)" stroke-width=".3"';
+  let s = `<rect x=".5" y=".5" width="67" height="104" ${L}/><line x1=".5" y1="52.5" x2="67.5" y2="52.5" ${L}/>
+    <circle cx="34" cy="52.5" r="9.15" ${L}/><rect x="13.85" y=".5" width="40.3" height="16.5" ${L}/><rect x="13.85" y="88" width="40.3" height="16.5" ${L}/>
+    <rect x="24.85" y=".5" width="18.3" height="5.5" ${L}/><rect x="24.85" y="99" width="18.3" height="5.5" ${L}/>`;
+  let ps;
   if (view === 'formation' && side.positions?.length) {
-    return side.positions.map(([px, py], i) => {
-      const x = px * 52.5, y = py * 68;
-      return { x: isHome ? x : 105 - x, y: isHome ? y : 68 - y, name: side.lineup?.[i], shirt: side.shirts?.[i] };
+    ps = side.positions.map(([px, py], i) => ({ x: py * 68, y: 103 - px * 100, name: side.lineup?.[i], shirt: side.shirts?.[i] }));
+  } else {
+    const lines = linesOf(side[view] || side.formation);
+    ps = [{ x: 34, y: 96, name: view === 'formation' ? side.lineup?.[0] : '' }];
+    let k = 1;
+    lines.forEach((n, i) => {
+      const y = 96 - (i + 1) * (78 / lines.length);
+      for (let j = 0; j < n; j++) { ps.push({ x: 68 * (j + 1) / (n + 1), y, name: view === 'formation' ? side.lineup?.[k] : '' }); k++ }
     });
   }
-  const lines = linesOf(side[view] || side.formation);
-  const out = [{ x: 5, y: 34, name: side.lineup?.[0] }];
-  let k = 1;
-  lines.forEach((n, i) => {
-    const x = 5 + (i + 1) * (38 / lines.length);
-    for (let j = 0; j < n; j++) {
-      let y = 68 * (j + 1) / (n + 1);
-      out.push({ x, y: isHome ? y : 68 - y, name: side.lineup?.[k] });
-      k++;
-    }
-  });
-  return out.map(p => isHome ? p : { ...p, x: 105 - p.x });
-}
-function pitchSvg(m, view, hc, ac) {
-  const L = 'fill="none" stroke="var(--pitchline)" stroke-width=".3"';
-  let s = `<rect x=".5" y=".5" width="104" height="67" ${L}/><line x1="52.5" y1=".5" x2="52.5" y2="67.5" ${L}/>
-    <circle cx="52.5" cy="34" r="9.15" ${L}/><rect x=".5" y="13.85" width="16.5" height="40.3" ${L}/><rect x="88" y="13.85" width="16.5" height="40.3" ${L}/>
-    <rect x=".5" y="24.85" width="5.5" height="18.3" ${L}/><rect x="99" y="24.85" width="5.5" height="18.3" ${L}/>`;
   const names = view === 'formation';
-  [[m.home, true, hc], [m.away, false, ac]].forEach(([side, isHome, c]) => {
-    for (const p of sidePlayers(side, view, isHome)) {
-      s += `<circle cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="1.9" fill="${esc(c)}" stroke="var(--paper)" stroke-width=".45"/>`;
-      if (names && p.shirt) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 0.75).toFixed(2)}" text-anchor="middle" font-size="2" font-family="Archivo, sans-serif" font-weight="700" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width=".25" paint-order="stroke">${esc(p.shirt)}</text>`;
-      if (names && p.name) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 4.6).toFixed(2)}" text-anchor="middle" font-size="2.1" font-family="Archivo, sans-serif" font-weight="600" fill="var(--ink)">${esc(p.name)}</text>`;
-    }
-  });
+  for (const p of ps) {
+    s += `<circle cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="2.6" fill="${esc(c)}" stroke="var(--paper)" stroke-width=".5"/>`;
+    if (names && p.shirt) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 0.95).toFixed(2)}" text-anchor="middle" font-size="2.6" font-family="Archivo, sans-serif" font-weight="700" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width=".3" paint-order="stroke">${esc(p.shirt)}</text>`;
+    if (names && p.name) s += `<text x="${p.x.toFixed(2)}" y="${(p.y + 5.6).toFixed(2)}" text-anchor="middle" font-size="2.35" font-family="Archivo, sans-serif" font-weight="600" fill="var(--ink)">${esc(p.name)}</text>`;
+  }
   return s;
 }
-
+function linesOf(f) { return String(f || '').split('-').map(Number).filter(n => n > 0) }
 // ---------- teams ----------
 function teamMatches(id) { return data.matches.filter(m => m.home.team === id || m.away.team === id) }
 function viewTeams() {
@@ -378,6 +381,7 @@ function viewForm() {
       <label>Shape out of possession<small>e.g. 4-4-2</small><input name="${k}.outOfPossession" value="${esc(s.outOfPossession || '')}" pattern="[0-9]+(-[0-9]+)+"></label>
     </div>
     <label style="margin-top:12px">Shape note<input name="${k}.shapeNote" value="${esc(s.shapeNote || '')}"></label>
+    <label style="margin-top:12px">Notes on this team<textarea name="${k}.notes" rows="4">${esc(s.notes || '')}</textarea></label>
     </fieldset>`;
   };
   const imported = !!m.source;
@@ -417,7 +421,7 @@ function viewForm() {
       <div class="two">${sideMine('home', 'Home team')}${sideMine('away', 'Away team')}</div>
       <fieldset><legend>Analysis</legend>
         <label>Key findings<small>One finding per line, 3 to 5 is best</small><textarea name="findings" rows="5">${esc((m.findings || []).join('\n'))}</textarea></label>
-        <label style="margin-top:12px">Notes<textarea name="notes" rows="3">${esc(m.notes || '')}</textarea></label>
+        <label style="margin-top:12px">Match notes<textarea name="notes" rows="3">${esc(m.notes || '')}</textarea></label>
         <label style="margin-top:12px">Video links<small>One per line: title | https://link</small><textarea name="videos" rows="3">${esc((m.videos || []).map(v => `${v.title} | ${v.url}`).join('\n'))}</textarea></label>
       </fieldset>
       <p id="ferr" class="msg err" hidden></p>
@@ -444,7 +448,7 @@ function viewForm() {
       team: teamId(f[k + '.team']), score: +f[k + '.score'], ht: f[k + '.ht'] === '' ? '' : +f[k + '.ht'],
       formation: f[k + '.formation'].trim(), inPossession: f[k + '.inPossession'].trim(), outOfPossession: f[k + '.outOfPossession'].trim(),
       lineup: f[k + '.lineup'].split('\n').map(s => s.trim()).filter(Boolean),
-      shapeNote: f[k + '.shapeNote'].trim(), summary: f[k + '.summary'].trim()
+      shapeNote: f[k + '.shapeNote'].trim(), summary: f[k + '.summary'].trim(), notes: (f[k + '.notes'] || '').trim()
     });
     const keepFm = (k, side) => {
       const old = m[k] || {};

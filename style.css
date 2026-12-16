@@ -147,3 +147,24 @@ label small{font-weight:400;color:var(--muted)}
 .steps li::marker{font-weight:700}
 .editbtn{margin:8px 0 14px;min-height:40px;padding:8px 14px}
 .notes,.card p,.findings mark{white-space:pre-line}
+
+/* match board: two vertical pitches with stats between */
+.mhead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px 24px;flex-wrap:wrap}
+.mhead .editbtn{margin:0 0 14px}
+.board3{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,300px) minmax(0,1fr);gap:32px;align-items:start;margin-top:8px}
+.board3 > *{min-width:0}
+.colhead{font-size:24px;margin:0 0 12px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.colhead a{text-decoration:none}.colhead a:hover{text-decoration:underline}
+.colhead .shape{font-family:Archivo,sans-serif;font-stretch:100%;font-size:16px;font-weight:500;color:var(--muted)}
+.vpitch{background:var(--pitch);border:1px solid var(--line);padding:8px}
+.vpitch svg{display:block;width:100%;height:auto}
+.mid .colhead{justify-content:center}
+.mid .st{grid-template-columns:52px minmax(0,1fr) 52px;gap:8px;padding:6px 0}
+.tcol h4,.notebox h4,.notebox label{font-size:14px;font-weight:600;margin:18px 0 6px;display:block;color:var(--muted)}
+.sum p{margin:0}
+.notebox textarea{min-height:120px;background:var(--paper)}
+.notebox .actions{margin-top:8px}
+.notes{white-space:pre-line}
+#seg{margin-top:26px}
+@media(max-width:980px){.board3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.board3 .mid{grid-column:1/-1;order:3}}
+@media(max-width:640px){.board3{grid-template-columns:minmax(0,1fr)}.board3 .mid{order:0}}
