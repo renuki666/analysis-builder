@@ -342,7 +342,7 @@ function b64(s) { const b = new TextEncoder().encode(s); let r = ''; for (let i 
 async function ghSave(msg) {
   const c = gh();
   if (!c.owner || !c.repo || !c.token) return false;
-  const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/data/matches.json`;
+  const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/matches/data/matches.json`;
   const head = { Authorization: `Bearer ${c.token}`, Accept: 'application/vnd.github+json' };
   const br = c.branch || 'main';
   const cur = await fetch(`${url}?ref=${encodeURIComponent(br)}`, { headers: head });
