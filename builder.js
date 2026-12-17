@@ -32,9 +32,7 @@ function blank() {
     phases: { buildUp: '', progression: '', creation: '', pressing: '', afterLoss: '', afterWin: '' },
     setPieces: { cornersA: '', cornersD: '', freeKicksA: '', freeKicksD: '', throwInsA: '', throwInsD: '' },
     strengths: '', weaknesses: '',
-    threats: Array.from({ length: 3 }, () => ({ player: '', pos: '', danger: '', limit: '' })),
-    hurt: Array.from({ length: 5 }, () => ({ weakness: '', evidence: '', idea: '' })),
-    clips: { link: '', note: '' }
+    threats: Array.from({ length: 3 }, () => ({ player: '', pos: '', danger: '', limit: '' }))
   };
 }
 // Fill fields missing from reports saved by an older version.
@@ -218,14 +216,6 @@ function render() {
   const th = rep.threats.filter(t => t.player.trim() || t.danger.trim());
   h += section('Key threats', `<table class="tbl"><thead><tr><th style="width:20%">Player</th><th style="width:13%">Position, foot</th><th>What makes them dangerous</th><th>How to limit it</th></tr></thead><tbody>${th.map(t => `<tr><td><b>${inline(t.player)}</b></td><td>${inline(t.pos)}</td><td>${inline(t.danger)}</td><td>${inline(t.limit)}</td></tr>`).join('')}</tbody></table>`, !th.length);
 
-  // How we can hurt them
-  const hu = rep.hurt.filter(t => t.weakness.trim() || t.idea.trim());
-  h += section(`How ${usName()} can hurt them`, `<table class="tbl hurt"><thead><tr><th style="width:5%">#</th><th style="width:30%">Weakness seen</th><th style="width:27%">Evidence</th><th>Suggestion for ${esc(usName())}</th></tr></thead><tbody>${hu.map((t, i) => `<tr><td class="no">${i + 1}</td><td>${inline(t.weakness)}</td><td>${inline(t.evidence)}</td><td>${inline(t.idea)}</td></tr>`).join('')}</tbody></table>`, !hu.length);
-
-  if (rep.clips.link.trim() || rep.clips.note.trim()) {
-    const link = rep.clips.link.trim();
-    h += `<p class="clips"><b>Clips.</b> ${inline(rep.clips.note)}${link ? ` <a href="${esc(/^https?:\/\//i.test(link) ? link : 'https://' + link)}">${esc(link.replace(/^https?:\/\//i, ''))}</a>` : ''}</p>`;
-  }
   $('#report').innerHTML = h;
   pageStyle();
   requestAnimationFrame(fit);
@@ -332,18 +322,8 @@ function buildForm() {
     ${rep.threats.map((_, i) => `<div class="row4">${inp(`threats.${i}.player`, 'Player', i ? '#10 Name' : '#9 Name')}${inp(`threats.${i}.pos`, 'Position, foot', i ? 'AM, left' : 'ST, right')}${inp(`threats.${i}.danger`, 'What makes them dangerous', i ? 'Receives between the lines, turns on first touch' : '4 goals in last 5, attacks near post')}${inp(`threats.${i}.limit`, 'How to limit it', i ? '6 stays close, force him onto right foot' : 'CB tight on near post')}</div>`).join('')}
   </details>
 
-  <details open><summary id="hurt-title">How your team can hurt them</summary>
-    <p class="hint">The most valuable part. 3–5 points: weakness, evidence, what to do. Phrase them as options for the staff, not orders.</p>
-    ${rep.hurt.map((_, i) => `<div class="row3"><b class="num">${i + 1}</b>${inp(`hurt.${i}.weakness`, 'Weakness seen', ['RB pushes high, CB slow to cover', 'Build-up breaks when the 6 is marked', 'Zonal corners leave the far post free', 'optional', 'optional'][i])}${inp(`hurt.${i}.evidence`, 'Evidence', ['3 chances conceded there in 2 games (23\', 67\')', '5 turnovers in own half when the 6 was screened', 'Goal conceded vs Lommel (81\')', '', ''][i])}${inp(`hurt.${i}.idea`, 'Suggestion', ['Quick switch to our LW after winning the ball', '9 screens their 6, press the LCB on his right foot', 'Far-post run on our corners', '', ''][i])}</div>`).join('')}
-  </details>
-
-  <details open><summary>Clips</summary>
-    <div class="g2">${inp('clips.link', 'Link to clips', 'drive.google.com/…')}${inp('clips.note', 'Text before the link', '5 clips, one per point above:')}</div>
-  </details>
   <p class="hint foot">Saved automatically in this browser. Use <b>Save file</b> to keep a copy or move it to another device.</p>`;
-  hurtTitle();
 }
-function hurtTitle() { const e = $('#hurt-title'); if (e) e.textContent = `How ${usName()} can hurt them` }
 
 let t;
 $('#form').addEventListener('input', e => {
@@ -354,7 +334,6 @@ $('#form').addEventListener('input', e => {
     rep.shapes[shapeKey].pos = null; rep.shapes[shapeKey].order = null;
     if (shapeKey === 'base') { rep.shapes.inPos.order = null; rep.shapes.outPos.order = null; $('#squad').innerHTML = squadRows() }
   }
-  if (el.name === 'match.us') hurtTitle();
   save();
   if (el.name === 'match.opponent' || el.name === 'match.date') fillPicker();
   clearTimeout(t); t = setTimeout(render, el.type === 'color' || el.tagName === 'SELECT' ? 0 : 120);
