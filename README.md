@@ -1,9 +1,12 @@
 # Analysis Builder
 
-Static site for GitHub Pages (no build step): fill in a form about the next opponent and download a clean 1–2 page opposition report as a PDF.
+Static site for GitHub Pages (no build step): tactics boards with notes, exported as a PDF.
 
-- `index.html`, `builder.css`, `builder.js` — the builder. Reports are saved in the browser (localStorage); **Save file** / **Open file** move them between devices as JSON.
-- **Download PDF** opens the browser's print dialog with only the report; choose "Save as PDF". The file name is suggested as `Team_vs_Opponent_date`.
-- Pitch diagrams: base shape, in possession and out of possession (with block height). Drag a player to move him, tap two players to swap them.
+- `index.html`, `app.css`, `app.js`, `icons.js` (icons from [Lucide](https://lucide.dev), ISC licence).
+- Home: a tile for every analysis (mini pitch, title, type), search and a type filter, **New analysis** and **Settings**.
+- Types: **Opposition** (one team, three pitches), **Match** (one pitch, both teams), **Team** (one pitch, one team). Any analysis can get more pitches.
+- Editor: add players of two teams, ball, arrows (pass, run, dribble) and text; drag to move, double-click to edit, Delete to remove, Ctrl+Z to undo. Formations can be placed in one click. Notes sit in a panel next to the pitch.
+- **Export PDF** opens the print dialog with a white report (choose "Save as PDF").
+- Analyses are stored in the browser (localStorage). Settings can save all of them to a file and load them back.
 
 While in development the site asks search engines not to index it (`robots.txt` and a `noindex` meta tag).

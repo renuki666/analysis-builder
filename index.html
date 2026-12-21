@@ -5,32 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Analysis Builder</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="stylesheet" href="builder.css?v=202612170300">
+<meta name="theme-color" content="#0d1210">
+<link rel="stylesheet" href="app.css?v=202612212200">
 </head>
 <body>
-<header class="top">
-  <div class="bar">
-    <a class="brand" href="./">Analysis Builder</a>
-    <div class="reports">
-      <select id="pick" aria-label="Saved reports"></select>
-      <button type="button" class="ghost" id="new">New</button>
-      <button type="button" class="ghost" id="dup">Duplicate</button>
-      <button type="button" class="ghost" id="del">Delete</button>
-    </div>
-    <nav>
-      <button type="button" class="ghost" id="export" title="Download this report's data as a file">Save file</button>
-      <label class="ghost btn" title="Open a report file saved earlier">Open file<input type="file" id="import" accept="application/json,.json" hidden></label>
-      <button type="button" id="pdf">Download PDF</button>
-    </nav>
-  </div>
-</header>
-<div class="split">
-  <form id="form" autocomplete="off" novalidate></form>
-  <section class="preview" aria-label="Report preview">
-    <div class="pvbar"><span id="pages"></span><span class="muted">Live preview · drag players on the pitches, tap two players to swap them</span></div>
-    <div class="pvscroll"><div class="pvscale" id="pvscale"><article id="report" class="report"></article></div></div>
-  </section>
-</div>
-<script src="builder.js?v=202612170300"></script>
+<div id="app"></div>
+<div id="modal" class="modal" hidden></div>
+<article id="print" class="print" aria-hidden="true"></article>
+<script src="icons.js?v=202612212200"></script>
+<script src="app.js?v=202612212200"></script>
 </body>
 </html>
