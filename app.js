@@ -19,7 +19,7 @@ const r2 = n => Math.round(n * 100) / 100;
 const app = $('#app'), modal = $('#modal');
 
 // ---------- data ----------
-const DEFAULT_SETTINGS = { name: '', colorA: '#d63a3a', colorB: '#f2f2f2', labels: 'both', stripes: true };
+const DEFAULT_SETTINGS = { name: '', handle: 'renuki', colorA: '#d63a3a', colorB: '#f2f2f2', labels: 'both', stripes: true, style: 'grass' };
 let db;
 function load() {
   let d = null;
@@ -99,20 +99,29 @@ function formationPositions(f, team, half, mode) {
 }
 
 // ---------- pitch drawing ----------
+// Visual styles: pitch colours and how the players are drawn.
+const STYLES = {
+  grass: { label: 'Grass', bg: '#2d7a4b', stripe: '#32844f', line: '#ffffff', lineOp: .8, token: 'disc', name: '#ffffff', halo: '#0b2a17', arrow: '#ffffff' },
+  night: { label: 'Night', bg: '#0e1a14', stripe: '#112019', line: '#7fe0a8', lineOp: .45, token: 'ring', name: '#e8f5ee', halo: '#050b08', arrow: '#f2c94c' },
+  chalk: { label: 'Chalk', bg: '#ecefe9', stripe: '#e4e8e0', line: '#1d2420', lineOp: .55, token: 'flat', name: '#1d2420', halo: '#ecefe9', arrow: '#1d2420' }
+};
+const ST = () => STYLES[S().style] || STYLES.grass;
 function inkOn(hex) {
   const h = String(hex || '#888').replace('#', ''), n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16);
   return ((n >> 16 & 255) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? '#111' : '#fff';
 }
 function pitchLines() {
-  const L = 'stroke="#fff" stroke-opacity=".8" stroke-width=".32" fill="none"';
-  return `<rect x="0" y="0" width="68" height="105" ${L}/><line x1="0" y1="52.5" x2="68" y2="52.5" ${L}/><circle cx="34" cy="52.5" r="9.15" ${L}/><circle cx="34" cy="52.5" r=".45" fill="#fff" fill-opacity=".8"/>
-    <rect x="13.84" y="0" width="40.32" height="16.5" ${L}/><rect x="24.84" y="0" width="18.32" height="5.5" ${L}/><path d="M26.7 16.5 A9.15 9.15 0 0 0 41.3 16.5" ${L}/><circle cx="34" cy="11" r=".4" fill="#fff" fill-opacity=".8"/>
-    <rect x="13.84" y="88.5" width="40.32" height="16.5" ${L}/><rect x="24.84" y="99.5" width="18.32" height="5.5" ${L}/><path d="M26.7 88.5 A9.15 9.15 0 0 1 41.3 88.5" ${L}/><circle cx="34" cy="94" r=".4" fill="#fff" fill-opacity=".8"/>
+  const st = ST(), c = st.line, o = st.lineOp;
+  const L = `stroke="${c}" stroke-opacity="${o}" stroke-width=".32" fill="none"`, D = `fill="${c}" fill-opacity="${o}"`;
+  return `<rect x="0" y="0" width="68" height="105" ${L}/><line x1="0" y1="52.5" x2="68" y2="52.5" ${L}/><circle cx="34" cy="52.5" r="9.15" ${L}/><circle cx="34" cy="52.5" r=".45" ${D}/>
+    <rect x="13.84" y="0" width="40.32" height="16.5" ${L}/><rect x="24.84" y="0" width="18.32" height="5.5" ${L}/><path d="M26.7 16.5 A9.15 9.15 0 0 0 41.3 16.5" ${L}/><circle cx="34" cy="11" r=".4" ${D}/>
+    <rect x="13.84" y="88.5" width="40.32" height="16.5" ${L}/><rect x="24.84" y="99.5" width="18.32" height="5.5" ${L}/><path d="M26.7 88.5 A9.15 9.15 0 0 1 41.3 88.5" ${L}/><circle cx="34" cy="94" r=".4" ${D}/>
     <rect x="30.34" y="-1.6" width="7.32" height="1.6" ${L}/><rect x="30.34" y="105" width="7.32" height="1.6" ${L}/>`;
 }
 function grass() {
-  let s = `<rect x="-5" y="-5" width="78" height="115" fill="#2d7a4b"/>`;
-  if (S().stripes) for (let i = 0; i < 10; i += 2) s += `<rect x="0" y="${i * 10.5}" width="68" height="10.5" fill="#32844f"/>`;
+  const st = ST();
+  let s = `<rect x="-5" y="-5" width="78" height="115" fill="${st.bg}"/>`;
+  if (S().stripes) for (let i = 0; i < 10; i += 2) s += `<rect x="0" y="${i * 10.5}" width="68" height="10.5" fill="${st.stripe}"/>`;
   return s;
 }
 function wavy(x1, y1, x2, y2) {
@@ -127,21 +136,26 @@ function wavy(x1, y1, x2, y2) {
   }
   return d + ` L${r2(x2)} ${r2(y2)}`;
 }
+function token(c, st) {
+  if (st.token === 'ring') return `<circle r="3.3" fill="#000" fill-opacity=".35" cy=".4"/><circle r="3" fill="#0b1510" stroke="${esc(c)}" stroke-width=".75"/>`;
+  if (st.token === 'flat') return `<circle r="3.2" fill="#000" fill-opacity=".14" cy=".55"/><circle r="3.2" fill="${esc(c)}"/>`;
+  return `<circle r="3.4" fill="#000" fill-opacity=".28" cy=".5"/><circle r="3.2" fill="${esc(c)}" stroke="#fff" stroke-width=".5"/>`;
+}
 function itemSvg(it, a, opt) {
-  const sel = opt.sel === it.id ? ' sel' : '';
+  const sel = opt.sel === it.id ? ' sel' : '', st = ST(), up = opt.rot ? ' rotate(-90)' : '';
   if (it.kind === 'player') {
     const c = a.teams[it.team]?.color || '#888', lab = S().labels;
     const num = lab !== 'name' ? it.num : '', name = lab !== 'num' && !opt.mini ? String(it.name || '').trim().split(/\s+/).pop() : '';
-    return `<g class="it pl${sel}" data-id="${it.id}" transform="translate(${it.x} ${it.y})">
-      <circle r="3.4" fill="#000" fill-opacity=".28" cy=".5"/><circle r="3.2" fill="${esc(c)}" stroke="#fff" stroke-width=".5"/>
-      ${num && !opt.mini ? `<text y="1.05" text-anchor="middle" font-size="${String(num).length > 2 ? 2.2 : 2.9}" font-weight="700" fill="${inkOn(c)}">${esc(num)}</text>` : ''}
-      ${name ? `<text y="6.8" text-anchor="middle" font-size="2.5" font-weight="600" fill="#fff" stroke="#0b2a17" stroke-width=".6" stroke-opacity=".75" paint-order="stroke">${esc(name)}</text>` : ''}
+    const numFill = st.token === 'ring' ? (inkOn(c) === '#111' ? c : '#fff') : inkOn(c);
+    return `<g class="it pl${sel}" data-id="${it.id}" transform="translate(${it.x} ${it.y})${up}">${token(c, st)}
+      ${num && !opt.mini ? `<text y="1.05" text-anchor="middle" font-size="${String(num).length > 2 ? 2.2 : 2.9}" font-weight="700" fill="${numFill}">${esc(num)}</text>` : ''}
+      ${name ? `<text y="6.8" text-anchor="middle" font-size="2.5" font-weight="600" fill="${st.name}" stroke="${st.halo}" stroke-width=".6" stroke-opacity=".75" paint-order="stroke">${esc(name)}</text>` : ''}
       ${opt.edit ? '<circle class="hit" r="4.6" fill="transparent"/>' : ''}</g>`;
   }
   if (it.kind === 'ball') return `<g class="it ball${sel}" data-id="${it.id}" transform="translate(${it.x} ${it.y})"><circle r="1.4" fill="#fff" stroke="#111" stroke-width=".35"/><circle r=".55" fill="#111"/>${opt.edit ? '<circle class="hit" r="3" fill="transparent"/>' : ''}</g>`;
-  if (it.kind === 'text') return `<g class="it tx${sel}" data-id="${it.id}" transform="translate(${it.x} ${it.y})"><text text-anchor="middle" font-size="${it.size || 3}" font-weight="700" fill="#fff" stroke="#0b2a17" stroke-width=".7" stroke-opacity=".8" paint-order="stroke">${esc(it.text)}</text>${opt.edit ? `<rect class="hit" x="${-Math.max(4, String(it.text).length * 0.9)}" y="-3.2" width="${Math.max(8, String(it.text).length * 1.8)}" height="4.4" fill="transparent"/>` : ''}</g>`;
+  if (it.kind === 'text') return `<g class="it tx${sel}" data-id="${it.id}" transform="translate(${it.x} ${it.y})${up}"><text text-anchor="middle" font-size="${it.size || 3}" font-weight="700" fill="${st.name}" stroke="${st.halo}" stroke-width=".7" stroke-opacity=".8" paint-order="stroke">${esc(it.text)}</text>${opt.edit ? `<rect class="hit" x="${-Math.max(4, String(it.text).length * 0.9)}" y="-3.2" width="${Math.max(8, String(it.text).length * 1.8)}" height="4.4" fill="transparent"/>` : ''}</g>`;
   if (it.kind === 'arrow') {
-    const { x1, y1, x2, y2 } = it, col = it.color || '#fff';
+    const { x1, y1, x2, y2 } = it, col = it.color || st.arrow;
     const path = it.style === 'dribble' ? wavy(x1, y1, x2, y2) : `M${x1} ${y1} L${x2} ${y2}`;
     const dash = it.style === 'run' ? ' stroke-dasharray="1.4 1"' : '';
     const ang = Math.atan2(y2 - y1, x2 - x1), hx = x2 - Math.cos(ang) * 2.2, hy = y2 - Math.sin(ang) * 2.2;
@@ -152,17 +166,110 @@ function itemSvg(it, a, opt) {
   }
   return '';
 }
+// landscape: the pitch is turned so that team 1 attacks to the right; labels stay upright.
 function pitchSvg(a, board, opt = {}) {
   const order = { arrow: 0, text: 3, ball: 2, player: 1 };
   const items = [...(board?.items || [])].sort((p, q) => order[p.kind] - order[q.kind]);
-  const inner = grass() + pitchLines() + items.map(it => itemSvg(it, a, opt)).join('');
-  if (opt.landscape) return `<svg class="pitch" viewBox="-4 -4 113 76" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, sans-serif"><rect x="-4" y="-4" width="113" height="76" fill="#2d7a4b"/><g transform="matrix(0 1 -1 0 ${H} 0)">${inner}</g></svg>`;
-  return `<svg class="pitch" viewBox="-4 -4 76 113" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, sans-serif">${inner}</svg>`;
+  const st = ST(), rot = !!opt.landscape;
+  const inner = grass() + pitchLines() + items.map(it => itemSvg(it, a, { ...opt, rot })).join('');
+  const box = rot ? '-4 -4 113 76' : '-4 -4 76 113';
+  return `<svg class="pitch" viewBox="${box}" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, sans-serif"><rect x="-4" y="-4" width="${rot ? 113 : 76}" height="${rot ? 76 : 113}" fill="${st.bg}"/><g id="${opt.edit ? 'world' : ''}" transform="${rot ? `matrix(0 1 -1 0 ${H} 0)` : ''}">${inner}</g></svg>`;
+}
+
+// ---------- 3D pitch (editor and pictures) ----------
+// The pitch is drawn in perspective: the far half narrows and shortens, players stand as chips.
+const PK = .34, PHS = 1.12, PV = .8, PB = H * (1 + PK) / PK, PA = H - PB;
+const depth = y => 1 + PK * (H - y) / H;
+function proj(x, y) { const d = depth(y); return [34 + (x - 34) * PHS / d, PV * (PA + PB / d)] }
+function unproj(X, Y) {
+  const d = PB / (Y / PV - PA), y = H - (d - 1) * H / PK;
+  return { x: 34 + (X - 34) * d / PHS, y };
+}
+const P = (x, y) => proj(x, y).map(r2).join(' ');
+const poly = pts => 'M' + pts.map(([x, y]) => P(x, y)).join(' L');
+const ring = (cx, cy, r, a0 = 0, a1 = Math.PI * 2, n = 48) => Array.from({ length: n + 1 }, (_, i) => { const t = a0 + (a1 - a0) * i / n; return [cx + r * Math.cos(t), cy + r * Math.sin(t)] });
+const VB3 = (() => { const [l] = proj(-6, H + 6), [r] = proj(W + 6, H + 6), [, t] = proj(0, -7), [, b] = proj(0, H + 6); return { x: r2(l - 2), y: r2(t - 2), w: r2(r - l + 4), h: r2(b - t + 5) } })();
+function pitch3dBase() {
+  const st = ST(), c = st.line, o = st.lineOp;
+  const L = `stroke="${c}" stroke-opacity="${o}" stroke-width=".34" fill="none" stroke-linejoin="round"`;
+  const rect = (x, y, w, h) => `<path d="${poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]])}Z" ${L}/>`;
+  let s = `<path d="${poly([[-6, -6], [W + 6, -6], [W + 6, H + 6], [-6, H + 6]])}Z" fill="${st.bg}" filter="url(#psh)"/>`;
+  if (S().stripes) for (let i = 0; i < 12; i += 2) s += `<path d="${poly([[-6, -6 + i * 9.75], [W + 6, -6 + i * 9.75], [W + 6, -6 + (i + 1) * 9.75], [-6, -6 + (i + 1) * 9.75]])}Z" fill="${st.stripe}"/>`;
+  s += rect(0, 0, W, H) + `<path d="${poly([[0, 52.5], [W, 52.5]])}" ${L}/>`;
+  s += `<path d="${poly(ring(34, 52.5, 9.15))}" ${L}/>`;
+  s += rect(13.84, 0, 40.32, 16.5) + rect(24.84, 0, 18.32, 5.5) + rect(13.84, 88.5, 40.32, 16.5) + rect(24.84, 99.5, 18.32, 5.5);
+  s += `<path d="${poly(ring(34, 11, 9.15, .65, Math.PI - .65, 20))}" ${L}/><path d="${poly(ring(34, 94, 9.15, Math.PI + .65, 2 * Math.PI - .65, 20))}" ${L}/>`;
+  for (const [x, y] of [[34, 52.5], [34, 11], [34, 94]]) { const [X, Y] = proj(x, y); s += `<ellipse cx="${r2(X)}" cy="${r2(Y)}" rx=".5" ry=".35" fill="${c}" fill-opacity="${o}"/>` }
+  // goals: posts and crossbar standing up from the goal line
+  for (const gy of [0, H]) {
+    const [x1, y1] = proj(30.34, gy), [x2] = proj(37.66, gy), hgt = 2.6 / depth(gy) * PHS;
+    const [bx1, by1] = proj(30.34, gy === 0 ? -2 : H + 2), [bx2] = proj(37.66, gy === 0 ? -2 : H + 2);
+    s += `<path d="M${r2(x1)} ${r2(y1)} L${r2(bx1)} ${r2(by1 - hgt * .8)} L${r2(bx2)} ${r2(by1 - hgt * .8)} L${r2(x2)} ${r2(y1)}" fill="#fff" fill-opacity=".08" stroke="#fff" stroke-opacity=".25" stroke-width=".2"/>`;
+    s += `<path d="M${r2(x1)} ${r2(y1)} V${r2(y1 - hgt)} H${r2(x2)} V${r2(y1)}" fill="none" stroke="${st.token === 'flat' ? st.line : '#fff'}" stroke-width=".55" stroke-linecap="round"/>`;
+  }
+  return s;
+}
+function shade(hex, f) {
+  const h = String(hex || '#888').replace('#', ''), n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16);
+  const ch = [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f));
+  return '#' + ch.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+function chip(c, st, k) {
+  const rx = 3.1 * k, ry = 2.1 * k, hgt = 1.5 * k;
+  const face = st.token === 'ring' ? '#0d1712' : c, side = st.token === 'ring' ? '#060b08' : shade(c, -.35);
+  const rim = st.token === 'ring' ? `stroke="${esc(c)}" stroke-width="${r2(.7 * k)}"` : st.token === 'flat' ? '' : `stroke="#fff" stroke-opacity=".85" stroke-width="${r2(.4 * k)}"`;
+  return `<ellipse cx="0" cy="${r2(.5 * k)}" rx="${r2(rx * 1.15)}" ry="${r2(ry * 1.1)}" fill="#000" fill-opacity=".3"/>
+    <path d="M${r2(-rx)} ${r2(-hgt)} V0 A${r2(rx)} ${r2(ry)} 0 0 0 ${r2(rx)} 0 V${r2(-hgt)}Z" fill="${side}"/>
+    <ellipse cx="0" cy="${r2(-hgt)}" rx="${r2(rx)}" ry="${r2(ry)}" fill="${face}" ${rim}/>
+    <ellipse cx="${r2(-rx * .3)}" cy="${r2(-hgt - ry * .35)}" rx="${r2(rx * .45)}" ry="${r2(ry * .28)}" fill="#fff" fill-opacity="${st.token === 'ring' ? .06 : .18}"/>`;
+}
+function item3d(it, a, opt) {
+  const sel = opt.sel === it.id ? ' sel' : '', st = ST();
+  if (it.kind === 'player' || it.kind === 'ball' || it.kind === 'text') {
+    const [X, Y] = proj(it.x, it.y), k = r2(PHS / depth(it.y));
+    if (it.kind === 'player') {
+      const c = a.teams[it.team]?.color || '#888', lab = S().labels;
+      const num = lab !== 'name' ? it.num : '', name = lab !== 'num' ? String(it.name || '').trim().split(/\s+/).pop() : '';
+      const numFill = st.token === 'ring' ? (inkOn(c) === '#111' ? c : '#fff') : inkOn(c);
+      const hgt = 1.5 * k;
+      return `<g class="it pl${sel}" data-id="${it.id}" transform="translate(${r2(X)} ${r2(Y)})">${sel ? `<ellipse class="selring" cy="${r2(.4 * k)}" rx="${r2(4.4 * k)}" ry="${r2(3 * k)}"/>` : ''}${chip(c, st, k)}
+        ${num ? `<text y="${r2(-hgt + .95 * k)}" text-anchor="middle" font-size="${r2((String(num).length > 2 ? 2.1 : 2.7) * k)}" font-weight="800" fill="${numFill}" transform="scale(1 .8)" transform-origin="0 ${r2(-hgt)}">${esc(num)}</text>` : ''}
+        ${name ? `<text y="${r2(4.6 * k)}" text-anchor="middle" font-size="${r2(2.4 * k)}" font-weight="700" fill="${st.name}" stroke="${st.halo}" stroke-width="${r2(.6 * k)}" stroke-opacity=".8" paint-order="stroke">${esc(name)}</text>` : ''}
+        ${opt.edit ? `<ellipse class="hit" cy="${r2(-.6 * k)}" rx="${r2(4.4 * k)}" ry="${r2(3.6 * k)}" fill="transparent"/>` : ''}</g>`;
+    }
+    if (it.kind === 'ball') return `<g class="it ball${sel}" data-id="${it.id}" transform="translate(${r2(X)} ${r2(Y)})"><ellipse cy=".3" rx="${r2(1.5 * k)}" ry="${r2(.8 * k)}" fill="#000" fill-opacity=".35"/><circle cy="${r2(-1.1 * k)}" r="${r2(1.25 * k)}" fill="#fff" stroke="#111" stroke-width=".3"/><circle cy="${r2(-1.1 * k)}" r="${r2(.45 * k)}" fill="#111"/>${opt.edit ? `<circle class="hit" cy="-1" r="3" fill="transparent"/>` : ''}</g>`;
+    return `<g class="it tx${sel}" data-id="${it.id}" transform="translate(${r2(X)} ${r2(Y)})"><text text-anchor="middle" font-size="${r2((it.size || 3) * k)}" font-weight="800" fill="${st.name}" stroke="${st.halo}" stroke-width=".7" stroke-opacity=".8" paint-order="stroke">${esc(it.text)}</text>${opt.edit ? `<rect class="hit" x="${-Math.max(4, String(it.text).length * 0.9)}" y="-3.2" width="${Math.max(8, String(it.text).length * 1.8)}" height="4.4" fill="transparent"/>` : ''}</g>`;
+  }
+  if (it.kind === 'arrow') {
+    const { x1, y1, x2, y2 } = it, col = it.color || st.arrow;
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    const pts = [];
+    if (it.style === 'dribble') { const n = Math.max(6, Math.round(len * 1.6)), stop = len - 2.4; for (let i = 0; i <= n; i++) { const t = stop * i / n, w = Math.sin(i / n * stop / 1.1 * Math.PI) * .8; pts.push([x1 + ux * t - uy * w, y1 + uy * t + ux * w]) } pts.push([x2, y2]) }
+    else pts.push([x1, y1], [x2, y2]);
+    const [X2, Y2] = proj(x2, y2), [Xb, Yb] = proj(x2 - ux * 2.4, y2 - uy * 2.4);
+    const ang = Math.atan2(Y2 - Yb, X2 - Xb), hl = Math.hypot(X2 - Xb, Y2 - Yb), hw = 1.15 * PHS / depth(y2);
+    const hx = X2 - Math.cos(ang) * hl, hy = Y2 - Math.sin(ang) * hl;
+    const head = `M${r2(X2)} ${r2(Y2)} L${r2(hx + Math.sin(ang) * hw)} ${r2(hy - Math.cos(ang) * hw)} L${r2(hx - Math.sin(ang) * hw)} ${r2(hy + Math.cos(ang) * hw)}Z`;
+    const dash = it.style === 'run' ? ' stroke-dasharray="1.5 1.1"' : '';
+    const [A1x, A1y] = proj(x1, y1);
+    return `<g class="it ar${sel}" data-id="${it.id}"><path d="${poly(pts)}" stroke="#000" stroke-opacity=".25" stroke-width=".9" fill="none" stroke-linecap="round" transform="translate(0 .35)"${dash}/><path d="${poly(pts)}" stroke="${esc(col)}" stroke-width=".6" fill="none" stroke-linecap="round" stroke-linejoin="round"${dash}/><path d="${head}" fill="${esc(col)}"/>
+      ${opt.edit ? `<path class="hit" d="M${r2(A1x)} ${r2(A1y)} L${r2(X2)} ${r2(Y2)}" stroke="transparent" stroke-width="3" fill="none"/>` : ''}
+      ${opt.edit && sel ? `<circle class="hd" data-end="1" cx="${r2(A1x)}" cy="${r2(A1y)}" r="1.3"/><circle class="hd" data-end="2" cx="${r2(X2)}" cy="${r2(Y2)}" r="1.3"/>` : ''}</g>`;
+  }
+  return '';
+}
+function pitch3d(a, board, opt = {}) {
+  const order = { arrow: 0, text: 3, ball: 2, player: 1 };
+  // far players first, so nearer chips overlap them
+  const items = [...(board?.items || [])].sort((p, q) => order[p.kind] - order[q.kind] || (p.y ?? 0) - (q.y ?? 0));
+  return `<svg class="pitch p3d" viewBox="${VB3.x} ${VB3.y} ${VB3.w} ${VB3.h}" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, sans-serif">
+    <defs><filter id="psh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#000" flood-opacity=".55"/></filter></defs>
+    ${pitch3dBase()}${items.map(it => item3d(it, a, opt)).join('')}</svg>`;
 }
 
 // ---------- router ----------
 let cur = null; // analysis open in the editor
-const ed = { board: 0, tool: 'select', arrow: 'pass', team: 'a', sel: null, notes: innerWidth > 900, undo: [], redo: [] };
+const ed = { board: 0, tool: 'select', arrow: 'pass', team: 'a', sel: null, notes: false, undo: [], redo: [] };
 addEventListener('hashchange', route);
 function route() {
   closeModal();
@@ -209,7 +316,7 @@ function tiles() {
     return;
   }
   el.innerHTML = list.map(a => `<article class="tile" data-id="${a.id}" tabindex="0">
-    <div class="thumb">${pitchSvg(a, a.boards.find(b => b.items.length) || a.boards[0], { landscape: true, mini: true })}<span class="tcount">${icon('layers', 13)}${a.boards.length}</span></div>
+    <div class="thumb" style="background:${ST().bg}">${pitch3d(a, a.boards.find(b => b.items.length) || a.boards[0], {})}<span class="tcount">${icon('layers', 13)}${a.boards.length}</span></div>
     <div class="tbody">
       <span class="badge t-${a.type}">${icon(TYPES[a.type].icon, 13)}${TYPES[a.type].label}</span>
       <h3>${esc(titleOf(a))}</h3>
@@ -239,7 +346,7 @@ function settings() {
   const s = S();
   openModal(`<div class="mhead"><h2>Settings</h2><button class="ibtn" data-close aria-label="Close">${icon('x')}</button></div>
     <div class="form">
-      <label><span>Your name</span><input name="name" value="${esc(s.name)}" placeholder="Shown as “Prepared by” in the PDF"></label>
+      <div class="g2"><label><span>Your name</span><input name="name" value="${esc(s.name)}" placeholder="Shown as “Prepared by” in the PDF"></label><label><span>Handle on pictures</span><input name="handle" value="${esc(s.handle)}" placeholder="renuki"></label></div>
       <div class="g2"><label><span>Default colour, team 1</span><input type="color" name="colorA" value="${esc(s.colorA)}"></label><label><span>Default colour, team 2</span><input type="color" name="colorB" value="${esc(s.colorB)}"></label></div>
       <div class="g2"><label><span>On the players</span><select name="labels">${[['both', 'Number and name'], ['num', 'Number only'], ['name', 'Name only']].map(([v, l]) => `<option value="${v}"${s.labels === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label><span>Pitch</span><select name="stripes"><option value="1"${s.stripes ? ' selected' : ''}>Striped grass</option><option value=""${s.stripes ? '' : ' selected'}>Plain grass</option></select></label></div>
@@ -312,7 +419,7 @@ const TOOLS = [
 function editor() {
   document.title = titleOf(cur) + ' · Analysis Builder';
   document.body.className = 'is-editor';
-  const a = cur, b = board();
+  const a = cur, b = board(), s = S();
   const toolBtn = ([k, ic, tip]) => {
     const inner = ic ? icon(ic, 20) : k === 'ball' ? '<span class="dotball"></span>' : `<span class="dot" style="--c:${esc(a.teams[k === 'playerA' ? 'a' : 'b'].color)}"></span>`;
     return `<button class="tool${ed.tool === k ? ' on' : ''}" data-tool="${k}" title="${tip}" aria-label="${tip}">${inner}</button>`;
@@ -321,20 +428,17 @@ function editor() {
   <header class="ebar">
     <a class="ibtn" href="#/" title="All analyses" aria-label="All analyses">${icon('arrow-left', 20)}</a>
     <div class="etitle">
-      <input id="title" value="${esc(a.title)}" placeholder="Title: match, opponent, idea…" aria-label="Title">
+      <input id="title" value="${esc(a.title)}" placeholder="Analysis name" aria-label="Analysis name">
       <input id="subtitle" value="${esc(a.subtitle)}" placeholder="Date, competition, anything else" aria-label="Subtitle">
     </div>
     <span class="badge t-${a.type}">${icon(TYPES[a.type].icon, 13)}${TYPES[a.type].label}</span>
     <div class="eact">
-      <button class="btn${ed.notes ? ' on' : ''}" id="notesbtn">${icon('notebook-pen', 16)}Notes</button>
-      <button class="btn primary" id="pdf">${icon('file-down', 16)}Export PDF</button>
+      <button class="btn${ed.notes ? ' on' : ''}" id="notesbtn">${icon('notebook-pen', 16)}<span>Notes</span></button>
+      <button class="btn" id="png">${icon('image-down', 16)}<span>Image</span></button>
+      <button class="btn primary" id="pdf">${icon('file-down', 16)}<span>PDF</span></button>
     </div>
   </header>
-  <div class="stage${ed.notes ? ' with-notes' : ''}">
-    <nav class="boards" aria-label="Pitches">
-      ${a.boards.map((bd, i) => `<button class="btab${i === ed.board ? ' on' : ''}" data-b="${i}" title="Double-click to rename">${esc(bd.name || 'Pitch ' + (i + 1))}${a.boards.length > 1 && i === ed.board ? `<span class="bx" data-bdel="${i}" title="Delete this pitch" aria-label="Delete this pitch">${icon('x', 13)}</span>` : ''}</button>`).join('')}
-      <button class="btab add" id="addboard" title="Add a pitch">${icon('plus', 15)}Pitch</button>
-    </nav>
+  <div class="stage">
     <aside class="dock left">
       <div class="panel">${TOOLS.map(toolBtn).join('')}</div>
       ${ed.tool === 'arrow' ? `<div class="panel sub">${Object.entries(ARROWS).map(([k, l]) => `<button class="tool${ed.arrow === k ? ' on' : ''}" data-arrow="${k}" title="${l}" aria-label="${l}">${arrowIcon(k)}</button>`).join('')}</div>` : ''}
@@ -344,13 +448,21 @@ function editor() {
       <div class="panel">
         <button class="tool" id="teams" title="Teams and colours" aria-label="Teams and colours">${icon('users', 20)}</button>
         <button class="tool" id="formation" title="Place a formation" aria-label="Place a formation">${icon('shirt', 20)}</button>
+        <button class="tool" id="look" title="Pitch style" aria-label="Pitch style">${icon('palette', 20)}</button>
         <button class="tool" id="clear" title="Clear this pitch" aria-label="Clear this pitch">${icon('trash-2', 20)}</button>
       </div>
     </aside>
     <div class="field" id="field">
-      <div class="pitchwrap" id="pw">${pitchSvg(a, b, { edit: true, sel: ed.sel })}</div>
-      <input class="caption" id="caption" value="${esc(b.caption || '')}" placeholder="Caption under this pitch" aria-label="Caption under this pitch">
+      <div class="frame s-${esc(s.style)}" id="frame">
+        <input class="ftitle" id="btitle" value="${esc(b.name)}" placeholder="Title above the pitch, e.g. Brugge shape" aria-label="Title above the pitch">
+        <div class="pitchwrap" id="pw">${pitch3d(a, b, { edit: true, sel: ed.sel })}</div>
+        <div class="ffoot"><input class="caption" id="caption" value="${esc(b.caption || '')}" placeholder="Caption under the pitch" aria-label="Caption under the pitch">${s.handle ? `<span class="handle">@${esc(s.handle.replace(/^@/, ''))}</span>` : ''}</div>
+      </div>
     </div>
+    <nav class="strip" aria-label="Pitches in this analysis">
+      ${a.boards.map((bd, i) => `<button class="sthumb${i === ed.board ? ' on' : ''}" data-b="${i}" title="${esc(bd.name || 'Pitch ' + (i + 1))}">${pitchSvg(a, bd, { mini: true })}<span>${esc(bd.name || 'Pitch ' + (i + 1))}</span>${a.boards.length > 1 && i === ed.board ? `<i class="bx" data-bdel="${i}" title="Delete this pitch" aria-label="Delete this pitch">${icon('x', 12)}</i>` : ''}</button>`).join('')}
+      <button class="sthumb add" id="addboard" title="Add a pitch" aria-label="Add a pitch">${icon('plus', 20)}</button>
+    </nav>
     <aside class="notes" id="notes" ${ed.notes ? '' : 'hidden'}>
       <div class="nhead"><b>Notes</b><button class="ibtn sm" id="closenotes" title="Hide notes" aria-label="Hide notes">${icon('panel-right-close', 18)}</button></div>
       <div id="sections">${a.sections.map(sectionHtml).join('')}</div>
@@ -360,7 +472,18 @@ function editor() {
   </div>
   <div class="pop" id="pop" hidden></div>`;
   bindEditor();
+  fitFrame();
 }
+// Make the framed pitch as large as the space allows.
+function fitFrame() {
+  const f = $('#field'), fr = $('#frame'); if (!f || !fr) return;
+  const cs = getComputedStyle(f), w = f.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h = f.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const extra = 100, ratio = VB3.w / VB3.h;
+  const ph = Math.max(200, Math.min(h - extra, (w - 32) / ratio));
+  fr.style.width = Math.round(ph * ratio + 32) + 'px';
+  $('#pw').style.height = Math.round(ph) + 'px';
+}
+addEventListener('resize', () => { if (cur) fitFrame() });
 function arrowIcon(k) {
   const p = k === 'dribble' ? 'M4 20 q2 -4 4 -2 t4 -2 t4 -2 L19 6' : 'M5 19 L18 6';
   return `<svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${p}"${k === 'run' ? ' stroke-dasharray="3 3"' : ''}/><path d="M11 6h8v8"/></svg>`;
@@ -369,41 +492,45 @@ function sectionHtml(s) {
   return `<section class="sec" data-sec="${s.id}"><div class="shead"><input class="stitle" value="${esc(s.title)}" placeholder="Section title" aria-label="Section title"><button class="ibtn sm" data-sdel="${s.id}" title="Delete section" aria-label="Delete section">${icon('trash-2', 15)}</button></div>
     <textarea placeholder="Write here…" rows="${Math.max(3, String(s.text).split('\n').length + 1)}">${esc(s.text)}</textarea></section>`;
 }
-function redrawPitch() { $('#pw').innerHTML = pitchSvg(cur, board(), { edit: true, sel: ed.sel }); refreshUndo() }
+function redrawPitch() {
+  $('#pw').innerHTML = pitch3d(cur, board(), { edit: true, sel: ed.sel }); refreshUndo();
+  const t = app.querySelector('.sthumb.on'); if (t) t.querySelector('svg').outerHTML = pitchSvg(cur, board(), { mini: true });
+}
 function refreshUndo() { const u = $('#undo'), r = $('#redo'); if (u) u.disabled = !ed.undo.length; if (r) r.disabled = !ed.redo.length }
 
 function bindEditor() {
   const a = cur;
   $('#title').oninput = e => { a.title = e.target.value; touch(); document.title = titleOf(a) + ' · Analysis Builder' };
   $('#subtitle').oninput = e => { a.subtitle = e.target.value; touch() };
+  $('#btitle').oninput = e => { board().name = e.target.value; touch(); const t = app.querySelector('.sthumb.on span'); if (t) t.textContent = e.target.value || 'Pitch ' + (ed.board + 1) };
   $('#caption').oninput = e => { board().caption = e.target.value; touch() };
   $('#notesbtn').onclick = () => { ed.notes = !ed.notes; editor() };
   $('#closenotes').onclick = () => { ed.notes = false; editor() };
   $('#pdf').onclick = exportPdf;
+  $('#png').onclick = e => imagePop(e.currentTarget);
   app.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { ed.tool = b.dataset.tool; ed.sel = null; editor() });
   app.querySelectorAll('[data-arrow]').forEach(b => b.onclick = () => { ed.arrow = b.dataset.arrow; editor() });
   $('#undo').onclick = undo; $('#redo').onclick = redo;
-  // pitches
-  $('.boards').onclick = e => {
+  $('.strip').onclick = e => {
     const del = e.target.closest('[data-bdel]');
     if (del) {
+      e.stopPropagation();
       const i = +del.dataset.bdel, bd = a.boards[i];
       const go = () => { snapshot(); a.boards.splice(i, 1); ed.board = Math.max(0, i - 1); ed.sel = null; touch(); editor() };
-      bd.items.length ? confirmBox(`Delete “${bd.name}”?`, 'The pitch and everything drawn on it is removed. Undo can bring it back.', 'Delete', go) : go();
+      bd.items.length ? confirmBox(`Delete “${bd.name || 'this pitch'}”?`, 'The pitch and everything drawn on it is removed. Undo can bring it back.', 'Delete', go) : go();
       return;
     }
     const t = e.target.closest('[data-b]');
-    if (t) { if (+t.dataset.b !== ed.board) { ed.board = +t.dataset.b; ed.sel = null; editor() } }
+    if (t && +t.dataset.b !== ed.board) { ed.board = +t.dataset.b; ed.sel = null; editor() }
   };
-  $('.boards').ondblclick = e => { const t = e.target.closest('[data-b]'); if (t) renameBoard(+t.dataset.b) };
   $('#addboard').onclick = () => {
-    snapshot(); a.boards.push({ id: uid(), name: `Pitch ${a.boards.length + 1}`, caption: '', items: [] });
-    ed.board = a.boards.length - 1; ed.sel = null; touch(); editor(); renameBoard(ed.board);
+    snapshot(); a.boards.push({ id: uid(), name: '', caption: '', items: [] });
+    ed.board = a.boards.length - 1; ed.sel = null; touch(); editor(); $('#btitle').focus();
   };
   $('#teams').onclick = e => teamsPop(e.currentTarget);
   $('#formation').onclick = e => formationPop(e.currentTarget);
+  $('#look').onclick = e => lookPop(e.currentTarget);
   $('#clear').onclick = () => { if (!board().items.length) return; confirmBox('Clear this pitch?', 'Every player, arrow and text on it is removed. Undo can bring them back.', 'Clear', () => { snapshot(); board().items = []; ed.sel = null; touch(); editor() }) };
-  // notes
   const secs = $('#sections');
   secs.oninput = e => {
     const box = e.target.closest('[data-sec]'); if (!box) return;
@@ -421,21 +548,59 @@ function bindEditor() {
   $('#addsec').onclick = () => { a.sections.push({ id: uid(), title: '', text: '' }); touch(); editor(); const t = app.querySelectorAll('.stitle'); t[t.length - 1]?.focus() };
   bindPitch();
 }
-function renameBoard(i) {
-  const t = app.querySelector(`[data-b="${i}"]`); if (!t) return;
-  const bd = cur.boards[i];
-  t.outerHTML = `<input class="btab edit" id="bren" value="${esc(bd.name)}" aria-label="Pitch name">`;
-  const inp = $('#bren'); inp.focus(); inp.select();
-  const done = () => { bd.name = inp.value.trim() || bd.name; touch(); editor() };
-  inp.onkeydown = e => { if (e.key === 'Enter') done(); if (e.key === 'Escape') editor() };
-  inp.onblur = done;
+function lookPop(btn) {
+  const s = S();
+  openPop(`<h4>Pitch style</h4><div class="looks">${Object.entries(STYLES).map(([k, st]) => `<button class="look${s.style === k ? ' on' : ''}" data-look="${k}"><span class="sw" style="background:${st.bg};border-color:${st.line}55"><i style="background:${esc(cur.teams.a.color)};box-shadow:0 0 0 2px ${st.token === 'ring' ? esc(cur.teams.a.color) : st.token === 'flat' ? 'transparent' : '#fff'} inset"></i></span>${st.label}</button>`).join('')}</div>
+    <label class="inl"><span>Grass</span><select name="stripes"><option value="1"${s.stripes ? ' selected' : ''}>Striped</option><option value=""${s.stripes ? '' : ' selected'}>Plain</option></select></label>
+    <p class="muted small">The style is shared by all analyses. More options will come with the PDF settings.</p>`, btn.getBoundingClientRect());
+  const pop = $('#pop');
+  pop.onclick = e => { const l = e.target.closest('[data-look]'); if (!l) return; s.style = l.dataset.look; persist(); closePop(); editor(); lookPop($('#look')) };
+  pop.onchange = e => { if (e.target.name === 'stripes') { s.stripes = !!e.target.value; persist(); redrawPitch() } };
+}
+
+// ---------- picture for X / TikTok ----------
+const SIZES = { x: [1080, 1350, '4:5 · X, Instagram'], tiktok: [1080, 1920, '9:16 · TikTok, Stories'], square: [1080, 1080, '1:1 · Square'] };
+function imagePop(btn) {
+  openPop(`<h4>Save picture</h4>${Object.entries(SIZES).map(([k, [, , l]]) => `<button class="btn wide" data-size="${k}">${icon('image-down', 16)}${l}</button>`).join('')}<p class="muted small">The current pitch with its title, caption and @${esc(S().handle || 'handle')}.</p>`, btn.getBoundingClientRect());
+  $('#pop').onclick = e => { const b = e.target.closest('[data-size]'); if (b) { closePop(); savePicture(b.dataset.size) } };
+}
+function savePicture(size) {
+  const [Wp, Hp] = SIZES[size], b = board(), s = S(), st = ST();
+  const light = s.style === 'chalk', bg = light ? '#f5f6f2' : s.style === 'night' ? '#070d0a' : '#0c1511', ink = light ? '#151a17' : '#ffffff', sub = light ? '#5b665f' : '#9fb1a7';
+  const pad = 64, top = b.name ? 190 : 80, bottom = 150;
+  const availW = Wp - pad * 2, availH = Hp - top - bottom, ratio = VB3.w / VB3.h;
+  let pw = availW, ph = pw / ratio; if (ph > availH) { ph = availH; pw = ph * ratio }
+  const px = (Wp - pw) / 2, py = top + (availH - ph) / 2;
+  const inner = pitch3d(cur, b, {}).replace('<svg class="pitch p3d"', `<svg x="${px}" y="${py}" width="${pw}" height="${ph}"`);
+  const font = 'Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Wp}" height="${Hp}" viewBox="0 0 ${Wp} ${Hp}" font-family="${font}">
+    <defs><radialGradient id="glow" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="${light ? '#ffffff' : st.bg}" stop-opacity="${light ? .9 : .55}"/><stop offset="1" stop-color="${bg}" stop-opacity="0"/></radialGradient></defs>
+    <rect width="100%" height="100%" fill="${bg}"/><rect width="100%" height="100%" fill="url(#glow)"/>
+    ${b.name ? `<rect x="${pad}" y="${pad}" width="10" height="${top - pad - 50}" rx="3" fill="#f2c94c"/><text x="${pad + 30}" y="${pad + 62}" font-size="64" font-weight="800" fill="${ink}" letter-spacing="-1">${esc(b.name)}</text>` : ''}
+    ${b.name && cur.title ? `<text x="${pad + 30}" y="${pad + 104}" font-size="28" font-weight="600" fill="${sub}">${esc(cur.title)}</text>` : ''}
+    ${inner}
+    ${b.caption ? `<text x="${Wp / 2}" y="${Hp - bottom + 44}" font-size="30" font-weight="600" fill="${sub}" text-anchor="middle">${esc(b.caption)}</text>` : ''}
+    ${s.handle ? `<text x="${Wp - pad}" y="${Hp - 40}" font-size="28" font-weight="800" fill="${ink}" text-anchor="end">@${esc(s.handle.replace(/^@/, ''))}</text>` : ''}
+  </svg>`;
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = Wp; c.height = Hp;
+    c.getContext('2d').drawImage(img, 0, 0);
+    c.toBlob(blob => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = ((b.name || cur.title || 'pitch').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_|_$/g, '') || 'pitch') + `_${size}.png`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('Picture saved');
+    }, 'image/png');
+  };
+  img.onerror = () => toast('Could not make the picture');
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 
 // ---------- pitch interaction ----------
 let drag = null, lastDown = {};
 function svgPt(e) {
   const svg = $('#pw svg'), p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
-  const q = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: q.y };
+  const q = p.matrixTransform(svg.getScreenCTM().inverse()); return unproj(q.x, q.y);
 }
 const clampX = x => r2(Math.max(-2, Math.min(W + 2, x))), clampY = y => r2(Math.max(-2, Math.min(H + 2, y)));
 function bindPitch() {
