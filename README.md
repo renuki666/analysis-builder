@@ -1,13 +1,14 @@
 # Analysis Builder
 
-Static site for GitHub Pages (no build step): tactics boards with notes, exported as a PDF.
+A tactics board for football analysts, growing step by step from one thing: the pitch. Static site for GitHub Pages, no build step.
 
-- `index.html`, `app.css`, `app.js`, `icons.js` (icons from [Lucide](https://lucide.dev), ISC licence).
-- Home: a tile for every analysis (mini pitch, title, type), search and a type filter, **New analysis** and **Settings**.
-- Types: **Opposition** (one team, three pitches), **Match** (one pitch, both teams), **Team** (one pitch, one team). Any analysis can get more pitches.
-- Editor: a vertical pitch in perspective with 3D chips, a title above it and a caption below. Add players of two teams, ball, arrows (pass, run, dribble) and text; drag to move, double-click to edit, Delete to remove, Ctrl+Z to undo. Formations in one click, three pitch styles, pitches listed as thumbnails underneath. Notes open in a panel over the pitch.
-- **Image** saves the pitch as a PNG for X (4:5), TikTok (9:16) or square, with the handle from Settings.
-- **Export PDF** opens the print dialog with a white report (choose "Save as PDF").
-- Analyses are stored in the browser (localStorage). Settings can save all of them to a file and load them back.
+- `index.html`, `style.css`, `board.js` (Three.js 0.180.0 from jsDelivr).
+- One line-up on three pitch designs, shown side by side: a tabletop model, an evening match and a night screen.
+- **Сверху / 3D** switches every pitch between tokens from above and figures on the pitch. Moving a player in one pitch moves them in all three.
+- **Показать эпизод** plays a short sample move. The line-up and the move are sample data at the top of `board.js`.
+- Links: `#all`, `#maket`, `#match`, `#night`, each with an optional `-3d`.
+- On phones the list of three is for viewing. Open one pitch to turn it or move players.
+
+The first version (analyses, notes, PDF) is in git history up to commit `e942420`. Analyses saved by it stay in the browser's localStorage; this version doesn't read or change them.
 
 While in development the site asks search engines not to index it (`robots.txt` and a `noindex` meta tag).

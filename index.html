@@ -1,18 +1,24 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Analysis Builder</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#0d1210">
-<link rel="stylesheet" href="app.css?v=202612220130">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="style.css?v=1">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 </head>
 <body>
-<div id="app"></div>
-<div id="modal" class="modal" hidden></div>
-<article id="print" class="print" aria-hidden="true"></article>
-<script src="icons.js?v=202612220130"></script>
-<script src="app.js?v=202612220130"></script>
+<div id="bar">
+  <div class="lead"><h1 id="title">Выбери поле</h1><button id="back" hidden>Все три поля</button></div>
+  <div class="seg" id="view"><button id="v-top">Сверху</button><button id="v-3d">3D</button></div>
+  <div class="acts"><button id="reset">Вернуть фишки</button><button id="play">Показать эпизод</button></div>
+</div>
+<div id="stage"></div>
+<main id="panels"></main>
+<p id="msg">Загружаю поле…</p>
+<script>addEventListener('error',()=>{if(!window.sceneReady)document.getElementById('msg').textContent='3D не запустилось. Обнови страницу или открой её в Chrome или Safari.'},true)</script>
+<script type="module" src="board.js?v=1"></script>
 </body>
 </html>
